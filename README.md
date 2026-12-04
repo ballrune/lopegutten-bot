@@ -2,8 +2,7 @@
 
 Bot og Tampermonkey-skript for nettspillet [Løpegutten](https://lopegutten.com/), Oslos underverden 1990–1999.
 
-Botene spiller **bare med spillets egne knapper og dialoger**. De endrer aldri spilltilstanden direkte og
-sender aldri oppdiktede tall til serveren.
+Botene spiller **bare med spillets egne knapper og dialoger**. De endrer aldri spilltilstanden direkte.
 
 Alt vi har lært om spillet (hva som gir makt, hvordan du tjener mest, gjengen, troféer og felle-situasjoner)
 står i **[ERFARINGER.md](ERFARINGER.md)**.
@@ -85,7 +84,7 @@ npm ci                       # puppeteer-core
 
 ## Regler botene følger
 
-- **Bare spillets egne knapper.** Ingen endring av spilltilstanden og ingen forfalskede data mot serveren.
+- **Bare spillets egne knapper.** Ingen endring av spilltilstanden.
 - **Aldri «Gi opp».**
 - **Kasino, rulett og veddemål** brukes bare der kortets eier har sagt ja: Glenn-spesialspill, og rulett i
   speedrun og makt-forsøk.

@@ -177,8 +177,6 @@ Hovedkvarteret → Slekta → Telefonen. Hver slektning kan ringes **én gang pe
 
 ## 7. Regler vi holder oss til
 - Botene klikker **bare spillets egne knapper**. De endrer aldri spilltilstanden direkte.
-- **Ingen forfalskning mot serveren:** ingen oppdiktede penger og ingen falske spilldager. Det fungerer
-  teknisk, men er juks mot de andre spillerne, og vi bruker det ikke.
 - **Aldri «Gi opp».**
 - Kasino, rulett og veddemål brukes **bare** der eieren har sagt ja: Glenn-spesialspill, og rulett i
   speedrun og makt-forsøk.

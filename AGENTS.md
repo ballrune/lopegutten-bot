@@ -5,8 +5,7 @@ For AI-agenter som skal drifte eller endre botene. Les også [README.md](README.
 
 ## Forbud (ikke bryt disse)
 
-1. **Bare spillets egne knapper og dialoger.** Ikke skriv til `S` eller andre spillvariabler, og send aldri
-   oppdiktede tall til serveren (penger, spilldager, kassa).
+1. **Bare spillets egne knapper og dialoger.** Ikke skriv til `S` eller andre spillvariabler.
 2. **Aldri** klikk «Gi opp».
 3. **Kasino, rulett, lotto og veddemål** bare der kortets eier uttrykkelig har sagt ja for akkurat den
    kjøringen (i dag: Glenn-spesialspill, og rulett i speedrun og makt-forsøk).

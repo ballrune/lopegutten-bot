@@ -192,11 +192,118 @@ async function phoneStep(s) {
   return null;
 }
 
+// ---- bydeler: åpne bydelskortet, ta ledige bydeler, og hold alltid 2 av 2 steder + 5 av 5 selgere ----
+async function openDist(id) {
+  await closeAll();
+  await X(id => {
+    const p = document.querySelector(`.dzp[data-dz="${id}"]`);
+    if (p && p.getClientRects().length && document.querySelector('#veil')?.hidden) p.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    else if (typeof distCard === 'function') setTimeout(() => distCard(id), 10);
+  }, id);
+  await sleep(600);
+  if (!(await X(() => !!document.querySelector('#slip.dzslip')))) {
+    await X(id => { if (typeof distCard === 'function') setTimeout(() => distCard(id), 10) }, id);
+    await sleep(600);
+  }
+  return await X(() => !!document.querySelector('#slip.dzslip'));
+}
+async function atkDist(id) {
+  if (!(await openDist(id))) return 'noopen';
+  const clicked = await X(() => { const b = document.querySelector('#slip #dzAtk'); if (b && !b.disabled) { b.click(); return true } return false });
+  if (!clicked) { await closeAll(); return 'noatk' }
+  await sleep(700);
+  const go = await X(() => {
+    for (const k of ['alt', 'vapen', 'torp', 'venner']) { const c = document.querySelector(`#slip .fzc[data-fz="${k}"]:not(.off)`); if (c) { c.click(); break } }
+    const dm = (document.querySelector('#slip .fa-dial b')?.textContent || '').match(/(\d{1,3})\s*%/);
+    const p = dm ? +dm[1] : (+(document.querySelector('#slip .skmeter')?.dataset?.p || 0));
+    if (p < 60) { document.querySelector('#slip .fzx, #slip #skL')?.click(); return 'low:' + p }
+    const r = document.querySelector('#slip #skR');
+    if (r && !r.disabled) { r.click(); return 'fight:' + p }
+    return 'noskR';
+  });
+  if (go.startsWith('fight:')) {
+    for (let k = 0; k < 12; k++) {
+      await sleep(350);
+      if (await X(() => { const n = document.querySelector('#slip #fNext'); if (n && !n.disabled) { n.click(); return true } return false })) break;
+    }
+    await sleep(500);
+  }
+  await primaryClose(2); await closeAll();
+  const won = await X(id => !!(S.dist && S.dist[id]), id);
+  if (won) ST.lastSpots = -99;
+  return go + (won ? ':won' : ':no');
+}
+async function spotsStep(s) {
+  if (s.rank < 2 || ST.lastSpots === s.day) return null;
+  ST.lastSpots = s.day;
+  const plan = await X(() => {
+    if (!S || !S.dist || typeof distMax !== 'function') return [];
+    const out = [];
+    for (const D of (typeof DISTRICTS !== 'undefined' ? DISTRICTS : [])) {
+      const id = D.id, d = S.dist[id];
+      if (!d) continue;
+      const perm = typeof DIST_PERM === 'function' && DIST_PERM(id);
+      const spots = (!perm && typeof DZ_SPOTS !== 'undefined' && DZ_SPOTS[id]) || [];
+      const led = typeof dzSpLed === 'function' ? dzSpLed(id) : null;
+      const wantSpots = spots.filter(P => {
+        if (d.sp && d.sp[P.id]) return false;
+        const pr = typeof dzSpPrice === 'function' ? dzSpPrice(D, P) : P.price;
+        const isLed = !!(led && led.id === P.id);
+        const minCash = S.rankIdx >= 5 || S.money >= 3e6 ? pr + 100000 : isLed ? pr + 80000 : pr * 2 + 150000;
+        return S.money >= minCash;
+      }).map(P => P.id);
+      const mx = distMax(id);
+      const wantDealers = (d.dealers || 0) < mx && S.money >= 60000;
+      if (wantSpots.length || wantDealers) out.push({ id, name: D.name, wantSpots });
+    }
+    return out;
+  });
+  if (!plan.length) return null;
+  const done = [];
+  for (const it of plan) {
+    if (!(await openDist(it.id))) continue;
+    const r = await X(async ({ id, wantSpots }) => {
+      const w = ms => new Promise(r => setTimeout(r, ms));
+      const D = DISTRICTS.find(x => x.id === id);
+      const bought = [];
+      for (const sid of wantSpots) {
+        const P = (typeof DZ_SPOTS !== 'undefined' && DZ_SPOTS[id] || []).find(x => x.id === sid);
+        const pr = P && typeof dzSpPrice === 'function' ? dzSpPrice(D, P) : (P ? P.price : 0);
+        if (S.money < pr + 50000) continue;
+        const b = document.querySelector(`#slip [data-spot="${sid}"]`);
+        if (b && !b.disabled) { b.click(); bought.push(sid); await w(200) }
+      }
+      let added = 0;
+      for (let k = 0; k < 6; k++) {
+        if (S.money < 50000) break;
+        const plus = document.querySelector('#slip .dzsell [data-n="1"]');
+        if (!plus || plus.disabled) break;
+        plus.click(); added++; await w(120);
+      }
+      const d = S.dist && S.dist[id];
+      const spN = typeof dzSpN === 'function' ? dzSpN(id) : 0;
+      const mx = typeof distMax === 'function' ? distMax(id) : 3;
+      const perm = typeof DIST_PERM === 'function' && DIST_PERM(id);
+      return d ? { bought, added, dealers: d.dealers, mx, spN, perm } : null;
+    }, it);
+    await sleep(300); await primaryClose(2); await closeAll();
+    if (r && (r.bought.length || r.added)) {
+      done.push(`${it.name}:${r.bought.length ? '+' + r.bought.join('+') + ' ' : ''}${r.dealers}/${r.mx}${r.perm ? ' (fast)' : ` (${r.spN}/2 steder)`}`);
+    }
+  }
+  if (!done.length) return null;
+  log('bydeler ' + done.join(', '));
+  return 'spots ' + done.join(', ');
+}
+
 // ---- gang to 2000 makt (10 per firepower) and all six districts (500 each), as Gudfar ----
 async function gangStep(s) {
   if (s.rank < 5 || s.day - (ST.lastGang ?? -99) < 20) return null;
   ST.lastGang = s.day;
-  const g = await X(() => ({ slag: slag(), m: S.money, free: DISTRICTS.filter(d => !(S.dist || {})[d.id]).map(d => d.id) }));
+  const g = await X(() => ({
+    slag: slag(), m: S.money,
+    free: DISTRICTS.filter(d => !(S.dist || {})[d.id] && (typeof canAttack !== 'function' || (canAttack(d.id) && !atkCooling(d.id))) && (typeof winP !== 'function' || winP(slag(), rivalStr(d.id) || 20) >= 0.65)).map(d => d.id),
+  }));
   const out = [];
   if (g.slag < 200 && g.m > 3e6) {
     await closeAll(); await X(() => document.querySelector('#aProt')?.click()); await sleep(900);
@@ -208,7 +315,7 @@ async function gangStep(s) {
     out.push('w:' + await X(() => { const b = [...document.querySelectorAll('#slip [data-wfill="tg"]')].filter(b => !b.disabled).pop(); if (b) { b.click(); return b.dataset.n } return 0 }));
     await sleep(900); await closeAll();
   }
-  for (const id of g.free.slice(0, 2)) if ((await X(() => S.money)) > 5e6) { await openRoom('gata', 'street'); out.push(id + ':' + await hqBuy(`[data-take="${id}"]`)); await closeAll() }
+  for (const id of g.free.slice(0, 2)) if ((await X(() => S.money)) > 5e6) out.push(id + ':' + await atkDist(id));
   if (!out.length) return null;
   const a = await X(() => ({ slag: slag(), dist: Object.keys(S.dist || {}).length, makt: makt() }));
   log('gang ' + out.join(',') + ' -> ' + JSON.stringify(a));
@@ -230,6 +337,41 @@ async function vifGambleStep(s) {
 }
 
 // ---- Swiss bank: open it, keep only working cash on hand, and pull it all out when Vålerenga is affordable ----
+// ---- STATSKASSA (slekta-kasinoet): ta ut pumpet kasse som kontanter (spillets egen Ta ut-knapp,
+// server-riktig kasPost('take')), og sett tilbake nivå-minimumet så kasinoet forblir åpent for gjestene.
+async function kasTakeStep(s) {
+  if (s.rank < 3 || s.day - (ST.lastKasTake || -9) < 2) return null;
+  const k = await X(() => {
+    if (!S.kas || !S.kas.lvl) return null;
+    const L = (typeof KAS_LV !== 'undefined' && KAS_LV[S.kas.lvl]) || null;
+    return { kasse: Math.round(S.kas.kasse || 0), min: L ? Math.round(L.min) : 5e7, live: typeof kasLive === 'function' ? !!kasLive() : false, money: Math.round(S.money || 0) };
+  });
+  if (!k || !k.live) return null;
+  const wantTake = k.kasse >= 1.2e8 && k.money >= 5e7;
+  const wantOpen = k.kasse < k.min && k.money >= 6.5e7;
+  if (!wantTake && !wantOpen) return null;
+  ST.lastKasTake = s.day;
+  if (wantOpen && k.money < 6.5e7) {
+    await closeAll(); await X(() => { setTimeout(() => bankDialog(), 10) }); await sleep(1500);
+    await X(() => { const o = document.querySelector('#slip [data-out="1"]'); if (o && !o.disabled) o.click(); });
+    await sleep(2500); await closeAll();
+  }
+  await closeAll(); await X(() => { setTimeout(() => kasDialog(), 10) }); await sleep(2500);
+  const res = [];
+  if (wantTake) {
+    const r = await X(() => { const b = document.querySelector('#slip [data-kout="1"]'); if (b && !b.disabled) { b.click(); return 'ok' } return 'nobtn' });
+    res.push('take:' + r); await sleep(3500);
+  }
+  const d = await X((min) => {
+    const btn = [...document.querySelectorAll('#slip [data-kin]')].map(b => ({ b, v: +b.dataset.kin })).filter(x => !x.b.disabled && x.v >= min * 0.9 && x.v <= min * 2.1)[0];
+    if (btn) { btn.b.click(); return 'dep:' + btn.v } return 'no-dep';
+  }, k.min);
+  res.push(d); await sleep(1500); await primaryClose(); await closeAll();
+  const a = await X(() => ({ m: Math.round(S.money || 0), kasse: S.kas ? Math.round(S.kas.kasse || 0) : 0 }));
+  log('kas ' + res.join(' ') + ' -> hand ' + a.m + ' kasse ' + a.kasse);
+  return 'kas ' + res.join(' ');
+}
+
 async function bankStep(s) {
   if (s.rank < 4 || s.day - (ST.lastBank ?? -99) < 7) return null;
   ST.lastBank = s.day;
@@ -335,7 +477,7 @@ globalThis.mainAction = async () => {
   const s = await X(() => S ? { day: S.day, date: dayDate(S.day).toISOString().slice(0, 10), rank: S.rankIdx, money: S.money, vif: !!(S.vif && S.vif.own), hasBet: !!(S.ulk && S.ulk.bet), imp: !!S.imp, wk: !!S.wk } : null);
   if (s && !s.wk) {
     try {
-      const r = (await callStep(s)) || (await skapStep(s)) || (await facStep(s)) || (await bossStep(s)) || (await gangStep(s)) || (await vifGambleStep(s)) || (await lawyerStep(s)) || (await phoneStep(s)) || (await heliStep(s)) || (await vifBuy(s)) || (await vifBet(s)) || (await bankStep(s));
+      const r = (await callStep(s)) || (await skapStep(s)) || (await facStep(s)) || (await bossStep(s)) || (await gangStep(s)) || (await spotsStep(s)) || (await vifGambleStep(s)) || (await lawyerStep(s)) || (await phoneStep(s)) || (await heliStep(s)) || (await vifBuy(s)) || (await vifBet(s)) || (await kasTakeStep(s)) || (await bankStep(s));
       if (r) return r;
     } catch (e) { log('ERR ' + String(e).slice(0, 120)); try { await closeAll() } catch (_) {} }
   }

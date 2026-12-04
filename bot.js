@@ -126,11 +126,29 @@ globalThis.vgBuy = async (id) => {
   await closeAll(); return 'vg ' + id + ':' + (await E((id) => !!(S.vg && S.vg[id]), id));
 };
 async function autoInvest() {
-  const s = await E(() => ({ r: S.rankIdx, m: S.money, prot: protection(), st: S.status, day: S.day, dist: Object.fromEntries(Object.entries(S.dist || {}).map(([k, v]) => [k, v.dealers])), fac: Object.fromEntries(Object.entries(S.fac || {}).map(([k, v]) => [k, v.dead ? 0 : v.lvl])), fronts: Object.keys(S.fronts || {}), ins: !!S.insider, vg: S.vg || {}, people: people(), weap: weaponCount(), lawyer: S.lawyer }));
+  const s = await E(() => ({ r: S.rankIdx, m: S.money, prot: protection(), st: S.status, day: S.day, dist: Object.fromEntries(Object.entries(S.dist || {}).map(([k, v]) => [k, v.dealers])), dmax: Object.fromEntries(Object.keys(S.dist || {}).map(k => [k, typeof distMax === 'function' ? distMax(k) : 3])), fac: Object.fromEntries(Object.entries(S.fac || {}).map(([k, v]) => [k, v.dead ? 0 : v.lvl])), fronts: Object.keys(S.fronts || {}), ins: !!S.insider, vg: S.vg || {}, people: people(), weap: weaponCount(), lawyer: S.lawyer }));
   if (s.r >= 4) { const want = (!s.vg.forn && s.m > 25e6) ? 'forn' : (!s.vg.by && s.m > 20e6) ? 'by' : (!s.vg.villa && s.m > 30e6) ? 'villa' : null; if (want) return await vgBuy(want) }
   if (s.day - STATE.invDay < 20) return null; STATE.invDay = s.day;
   const acts = []; let m = s.m;
-  const take = async (d, dealers) => { await openRoom('gata', 'street'); if (!s.dist[d]) { acts.push(await hqBuy(`[data-take="${d}"]`)); await openRoom('gata', 'street') } for (let k = (s.dist[d] || 1); k < dealers; k++) { await E((d) => document.querySelector(`#slip [data-dd="${d}"][data-n="1"]`)?.click(), d); await wait(350) } await closeAll() };
+  const take = async (d, dealers) => {
+    await openRoom('gata', 'street');
+    if (!s.dist[d]) {
+      if (await E(d => !!document.querySelector(`#slip [data-take="${d}"]`), d)) { acts.push(await hqBuy(`[data-take="${d}"]`)); await openRoom('gata', 'street') }
+      else if (await E(d => { const b = document.querySelector(`#slip [data-atk="${d}"]`); if (!b || b.disabled) return false; const p = typeof winP === 'function' && typeof slag === 'function' && typeof rivalStr === 'function' ? winP(slag(), rivalStr(d) || 20) : 0; if (p < 0.65) return false; b.click(); return true }, d)) {
+        await wait(700);
+        for (let k = 0; k < 12; k++) { const i = await info2(); if (!i || /HOVEDKVARTERET/i.test(i.title)) break; await handle(i); await wait(500) }
+        acts.push('atk:' + d);
+      }
+    }
+    if (await E(d => !!(S.dist && S.dist[d]), d)) {
+      for (let k = await E(d => S.dist[d].dealers || 1, d); k < dealers; k++) {
+        const ok = await E((d) => { const b = document.querySelector(`#slip [data-dd="${d}"][data-n="1"]`); if (b && !b.disabled && S.dist[d].dealers < (typeof distMax === 'function' ? distMax(d) : 3)) { b.click(); return true } return false }, d);
+        if (!ok) break;
+        await wait(300);
+      }
+    }
+    await closeAll();
+  };
   const front = async (f) => { await openRoom('biz', 'fronts'); acts.push(await hqBuy(`[data-front="${f}"]`)); await closeAll() };
   const fac = async (sel) => { await openRoom('biz', 'prod'); acts.push(await hqBuy(sel)); await closeAll() };
   if (!globalThis.NOPROT && s.r >= 2 && s.prot < 45 && m > 150000) acts.push(await protBuy(['[data-cfill="t"]', '[data-cfill="g"]', 'weap']));
@@ -148,10 +166,10 @@ async function autoInvest() {
     if (s.fac.finca === undefined) { await fac('[data-buyfac="finca"]'); m -= 3000000 }
     if (!s.ins) { await openRoom('biz', 'fronts'); await E(() => document.querySelector('#slip [data-ins="1"]')?.click()); await wait(500); await closeAll(); acts.push('insider') }
     for (const f of ['video', 'sol']) if (!s.fronts.includes(f)) { await front(f); m -= 200000 }
-    for (const d of ['gron', 'toyen', 'lokka', 'tveita']) if ((s.dist[d] || 0) < 3) await take(d, 3);
+    for (const d of ['gron', 'toyen', 'lokka', 'tveita']) if ((s.dist[d] || 0) < (s.dmax[d] || 3)) await take(d, s.dmax[d] || 3);
   }
   if (s.r >= 4 && m > 9000000) { if (s.fac.finca === 1) { await fac('[data-upfac="finca"]'); m -= 3000000 } for (const f of ['club', 'wash', 'pizza']) if (!s.fronts.includes(f)) { await front(f); m -= 1000000 } }
-  if (s.r >= 4 && s.st >= 35 && m > 3000000 && (s.dist.plata || 0) < 3) await take('plata', 3);
+  if (s.r >= 4 && s.st >= 35 && m > 3000000 && (s.dist.plata || 0) < (s.dmax.plata || 3)) await take('plata', s.dmax.plata || 3);
   if (s.r >= 5 && s.lawyer < 5 && m > 2000000 && !(globalThis.GOAL && GOAL.noLawyer)) { await closeAll(); await E(() => document.querySelector('#aProt').click()); await wait(900); await E(() => document.querySelector('#slip [data-syn="law"]')?.click()); await wait(800); acts.push(await hqBuy('[data-hire="5"]')); await closeAll() }
   return acts.length ? 'invest: ' + acts.join(' | ') : null;
 }
@@ -213,12 +231,32 @@ async function handle(inf) {
     const exp = /Bocco/i.test(inf.body) ? .65 * (invValue(gi) + 5000) : /Loco/i.test(inf.body) ? .65 * invValue(gi) * .5 : .65 * (illegal + 7500);
     const c = (exp < amt || gi.money < amt) ? 'ignore' : 'pay'; await E((c) => document.querySelector(`#slip .body button[data-v="${c}"]`).click(), c); return 'blackmail ' + c;
   }
+  if (/bzfight|\bsk2\b/.test(inf.cls) || /VIL HA DEN TILBAKE/i.test(inf.title)) { // sk2 / bzFight: kamp med skjulte #skL (gi fra/stikk av) og #skR (slåss), og .fa-dial + .fzc-troppvalg
+    if (await E(() => !!document.querySelector('#slip.skshake, #slip .skbig'))) { await wait(400); return 'sk-anim' }
+    const d = await E(() => {
+      for (const k of ['alt', 'vapen', 'torp', 'venner']) { const c = document.querySelector(`#slip .fzc[data-fz="${k}"]:not(.off)`); if (c) { c.click(); break } }
+      const dm = (document.querySelector('#slip .fa-dial b')?.textContent || '').match(/(\d{1,3})\s*%/);
+      if (dm) return { p: +dm[1] };
+      const t = document.querySelector('#slip .body')?.innerText || '';
+      const m = t.match(/(\d{1,3})\s*%\s*sjanse/i) || t.match(/VINNE\s*(\d{1,3})\s*%/i);
+      const mp = document.querySelector('#slip .skmeter')?.dataset?.p;
+      return { p: m ? +m[1] : (mp ? +mp : null) };
+    });
+    const good = d.p != null && d.p >= 60; // vinne bydelen gir +status og oppgradering, tape og gi fra seg koster det samme, så slåss bare med god odds
+    const r = await E((g) => { const b = document.querySelector(g ? '#skR' : '#skL'); if (b && !b.disabled) { b.click(); return true } return false }, good);
+    if (good && r) await wait(700);
+    return 'sk ' + (good ? 'forsvar' : 'gi-fra') + ' (' + (d.p == null ? '?' : d.p + '%') + ')' + (r ? '' : ' ?');
+  }
   if (/fightslip/.test(inf.cls) && await E(() => !!document.querySelector('#slip .choice[data-c]:not([disabled])'))) {
-    const d = await E(() => { const t = document.querySelector('#slip .body').innerText; const m = t.match(/SJANSE FOR Å VINNE\s*(\d+)\s*%/i); const sl = t.match(/Dere\s*(\d+)\s*mot\s*De\s*(\d+)/i); return { p: m ? +m[1] / 100 : null, mine: sl ? +sl[1] : null, opp: sl ? +sl[2] : null } });
-    const fight = d.p != null && d.p >= .6 && d.mine >= d.opp; // There is no «yield» choice: prefer getting away, then paying, then any other enabled choice, and fight only as a last resort.
+    const d = await E(() => { const t = document.querySelector('#slip .body').innerText; const m = t.match(/SJANSE FOR Å VINNE\s*(\d+)\s*%/i) || t.match(/(\d{1,3})\s*%\s*sjanse/i); const sl = t.match(/Dere\s*(\d+)\s*mot\s*De\s*(\d+)/i) || t.match(/DIN STYRKE\s*(\d+)\s*DERES\s*(\d+)/i); return { p: m ? +m[1] / 100 : null, mine: sl ? +sl[1] : null, opp: sl ? +sl[2] : null } });
+    const fight = d.p != null && d.p >= .6 && (d.mine == null || d.opp == null || d.mine >= d.opp); // standoff-dialoger (sveip) har kun prosent; flykt medmindre oddsen er god // There is no «yield» choice: prefer getting away, then paying, then any other enabled choice, and fight only as a last resort.
     const picked = await E((want) => { const cs = [...document.querySelectorAll('#slip .choice[data-c]:not([disabled])')]; const f = cs.find(c => c.dataset.c === 'fight'); const b = want ? (f || cs[0]) : (['flee', 'run', 'hide', 'pay', 'buy'].map(k => cs.find(c => c.dataset.c === k)).find(Boolean) || cs.find(c => c !== f) || f); if (!b) return null; b.click(); return b.dataset.c }, fight); return 'fight ' + (fight ? 'yes' : 'no') + ' (' + picked + ')';
   }
-  if (/ANGRIPER/i.test(inf.title) && inf.btns.some(b => !b.dis)) { const m = inf.body.match(/Din slagkraft\s*(\d+)\s*VS\s*[^\n]*\n\s*(\d+)/); const mine = m ? +m[1] : 0, opp = m ? +m[2] : 999; const b = inf.btns.find(b => (mine >= opp ? /FORSVAR/ : /GI FRA/).test(b.t) && !b.dis); if (b) { await clickIdx(b.i); return 'turf' } }
+  if (/ANGRIPER/i.test(inf.title) && inf.btns.some(b => !b.dis)) { // bydel angripes: forsvare bare når oddsen er god, ellers gi fra deg bydelen (boten tar den tilbake senere)
+    const d = await E(() => { const t = document.querySelector('#slip .body').innerText || ''; const m = t.match(/(?:VINNE\s*(\d{1,3})\s*%|(\d{1,3})\s*%\s*sjanse)/i); const sl = t.match(/Din slagkraft\s*(\d+)[\s\S]{0,40}?VS[\s\S]{0,40}?(\d+)/i) || t.match(/DIN STYRKE\s*(\d+)[\s\S]{0,200}?FORSVARET\s*(\d+)/i); return { p: m ? +(m[1] || m[2]) : null, mine: sl ? +sl[1] : null, opp: sl ? +sl[2] : null } });
+    const good = d.p != null ? d.p >= 60 : (d.mine != null && d.opp != null ? d.mine >= d.opp : false);
+    const b = inf.btns.find(b => (good ? /FORSVAR|SLÅSS/i : /GI FRA|STIKK/i).test(b.t) && !b.dis) || inf.btns.find(b => !b.dis && !b.primary);
+    if (b) { await clickIdx(b.i); return 'turf ' + (good ? 'forsvar' : 'gi-fra') } }
   if (/fmslip/.test(inf.cls)) { const c = await E(() => { const cs = [...document.querySelectorAll('#slip .body .choice:not([disabled])')]; if (!cs.length) return null; const a = cs.find(c => /ALIS RÅD/i.test(c.innerText)) || cs.find(c => c.classList.contains('primary')) || cs[0]; a.click(); return 'fm' }); if (c) return c }
   // figure choices by rule
   for (const [re, ch] of FIG) if (re.test(text)) { const c = await E((src) => { const re = new RegExp(src, 'i'); const cs = [...document.querySelectorAll('#slip .body .choice:not([disabled]), #slip .scnchoices.on [data-c], #slip .body button')].filter(b => b.offsetParent); const c = cs.find(c => re.test(c.innerText.trim())); if (c) { c.click(); return c.innerText.split('\n')[0] } return null }, ch.source); if (c) return 'fig ' + c }

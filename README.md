@@ -56,13 +56,17 @@ står i **[ERFARINGER.md](ERFARINGER.md)**.
 
 ### Tampermonkey-skript (spill selv med boten i nettleseren)
 
-| Bygg med | Gir | Hva |
-|---|---|---|
-| `node build-sjef-userscript.mjs` | `~/lopegutten-sjef.user.js` | **Onkel-boten**: panel med ▶ SPILL / ■ STOPP. Kan flyttes og minimeres. Kjører `bot.js`, `bergen.js`, `tromso.js` og `extra.js` på kortet du er logget inn med. |
-| `node build-userscript.mjs` | `~/lopegutten-gjeng.user.js` | **Gjengen**: tributt, dagens kamp og gjengjobb for kortet som er logget inn. |
-| `node build-ordforer-userscript.mjs` | `~/lopegutten-ordforer.user.js` | **Ordføreren** i Imperiet. |
+Ett skript, bygget med `node build-userscript.mjs`, gir `~/lopegutten.user.js`. Det lager ett panel som kan flyttes
+og minimeres. Panelet har tre faner og én felles ■ STOPP-knapp:
 
-Rediger malene (`*.user.tpl.js`) og spill-lagene, og bygg på nytt. Ikke rediger de ferdige filene.
+| Fane | Hva |
+|---|---|
+| **👑 Onkel** | ▶ SPILL kjører hele boten (`bot.js`, `bergen.js`, `tromso.js`, `extra.js`) på kortet du er logget inn med. |
+| **🤝 Gjeng** | Tributt, dagens gatekamp (kampmål som `gamle,stha,tveita:40`) og dagens andel av ukejobben. Kortvelgeren kjører alt for et annet kort i en privat fane. |
+| **🏛 Ordfører** | Spiller Imperiet til ordførervalget er avgjort (`ordforer.js`). |
+
+Bare én fane kjører om gangen. Rediger malen `lopegutten.user.tpl.js` og spill-lagene, og bygg på nytt. Ikke rediger
+den ferdige fila. Kortkodene til kortvelgeren leses fra `~/.config/lopegutten-bot/userscript-cards.json` ved bygging.
 
 ---
 

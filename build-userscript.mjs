@@ -1,16 +1,21 @@
-// Builds the Tampermonkey script: bot.js (its globals moved onto a private BOT object) + gjeng.user.tpl.js.
-// Usage: node build-userscript.mjs [out]   (default ~/lopegutten-gjeng.user.js)
+// Bygger det samlede Tampermonkey-skriptet (👑 Onkel, 🤝 Gjeng, 🏛 Ordfører) fra spill-lagene og lopegutten.user.tpl.js.
+// Bruk: node build-userscript.mjs [ut]   (standard ~/lopegutten.user.js)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
-const out = process.argv[2] || `${process.env.HOME}/lopegutten-gjeng.user.js`;
-// bot.js writes helpers to globalThis; in the page that would clobber game globals, so they go on BOT instead.
-const bot = readFileSync(join(ROOT, 'bot.js'), 'utf8').replaceAll('globalThis.', 'BOT.');
-const tpl = readFileSync(join(ROOT, 'gjeng.user.tpl.js'), 'utf8');
-if (!tpl.includes("/*BOTJS*/''")) throw new Error('template marker missing');
-// Card codes live outside the repo so they never land in git.
+const out = process.argv[2] || `${process.env.HOME}/lopegutten.user.js`;
+// Lagene skriver hjelpere til globalThis; i siden ville det overskrive spillets globale, så de havner på BOT.
+// Hver fil får sin egen blokk (toppnivå-const kolliderer), og toppnivå-funksjoner blir BOT-egenskaper, så et
+// senere lag som overstyrer f.eks. BOT.handle blir sett av bot.js sine egne kall.
+const layer = f => readFileSync(join(ROOT, f), 'utf8').replaceAll('globalThis.', 'BOT.')
+  .replace(/^(async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/gm, (m, a, n) => `;BOT.${n} = ${a || ''}function ${n}(`);
+const LAYERS = ['bot.js', 'bergen.js', 'tromso.js', 'extra.js', 'ordforer.js'];
+const src = LAYERS.map(f => `// ---- ${f} ----\n{\n${layer(f)}\n}`).join('\n');
+const tpl = readFileSync(join(ROOT, 'lopegutten.user.tpl.js'), 'utf8');
+for (const mark of ["/*SRC*/''", '/*CARDS*/[]']) if (!tpl.includes(mark)) throw new Error('template marker missing: ' + mark);
+// Kortkodene ligger utenfor repoet, så de havner aldri i git.
 let cards = '[]'; try { cards = JSON.stringify(JSON.parse(readFileSync(`${process.env.HOME}/.config/lopegutten-bot/userscript-cards.json`, 'utf8'))) } catch (_) {}
-writeFileSync(out, tpl.replace("/*BOTJS*/''", () => JSON.stringify(bot)).replace('/*CARDS*/[]', () => cards));
-console.log('wrote', out);
+writeFileSync(out, tpl.replace("/*SRC*/''", () => JSON.stringify(src)).replace('/*CARDS*/[]', () => cards));
+console.log('wrote', out, `(${LAYERS.join(', ')})`);

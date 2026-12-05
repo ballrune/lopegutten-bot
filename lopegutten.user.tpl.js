@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.1.0
+// @version      2.1.2
 // @description  Ett panel med to faner. 👑 Onkel (handel, Ukens, Kristiansand): spiller kortet du er logget inn med (handel, bydeler med steder og selgere, produksjon, underbosser, Bergen, Tromsø, Imperiet). 🤝 Gjeng: tributt, dagens gatekamp, ukas gjengjobb, og alle kortene i private faner. 🏛 Ordfører: Imperiet til valget er avgjort. Bare spillets egne knapper.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -145,7 +145,8 @@ function pageMain(SRC) {
         #lgBot .hd{display:flex;align-items:center;gap:6px;padding:5px 8px;background:#1d1d1d;cursor:move;user-select:none}
         #lgBot .hd b{flex:1;color:#ffe600}#lgBot .dot{width:8px;height:8px;border-radius:50%;background:#555}#lgBot.run .dot{background:#3f3;box-shadow:0 0 6px #3f3}
         #lgBot .mn{cursor:pointer;color:#bbb;padding:0 4px;font-weight:700}#lgBot .bd{padding:6px 8px 8px}
-        #lgBot.min{width:auto}#lgBot.min .bd{display:none}#lgBot.min .hd b{flex:none}
+        #lgBot.min{width:auto}#lgBot.min .bd{display:none}
+#lgBot .pane[hidden],#lgBot .dd[hidden],#lgBot .ed[hidden]{display:none!important}#lgBot.min .hd b{flex:none}
         #lgBot .tabs{display:flex;gap:2px;margin:0 0 6px}#lgBot .tb{flex:1;background:#222;color:#bbb;border:0;border-bottom:2px solid #333;padding:6px 2px;font:700 12px 'IBM Plex Mono',monospace;cursor:pointer}
         #lgBot .tb.sel{color:#ffe600;border-bottom-color:#ffe600;background:#1a1a1a}
         #lgBot .st{color:#ccc;font-size:11px;margin-bottom:4px}

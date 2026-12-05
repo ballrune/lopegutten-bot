@@ -1,0 +1,480 @@
+// ==UserScript==
+// @name         lopegutten
+// @namespace    https://lopegutten.com/
+// @version      2.1.0
+// @description  Ett panel med to faner. 👑 Onkel (handel, Ukens, Kristiansand): spiller kortet du er logget inn med (handel, bydeler med steder og selgere, produksjon, underbosser, Bergen, Tromsø, Imperiet). 🤝 Gjeng: tributt, dagens gatekamp, ukas gjengjobb, og alle kortene i private faner. 🏛 Ordfører: Imperiet til valget er avgjort. Bare spillets egne knapper.
+// @author       runeball
+// @icon         https://lopegutten.com/favicon.svg
+// @match        https://lopegutten.com/*
+// @grant        GM_openInTab
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @run-at       document-start
+// ==/UserScript==
+// Bygget av build-userscript.mjs fra bot.js, bergen.js, tromso.js, extra.js, ordforer.js og denne malen.
+// Rediger kildene, ikke den ferdige fila.
+//
+// To halvdeler. Denne ytre delen kjører i Tampermonkeys sandkasse: den holder kortlista (GM-lagring, aldri i
+// sidens localStorage) og åpner private faner. Spillkoden må kjøre i selve siden, så den sprøytes inn som
+// <script>. Halvdelene snakker via data-attributter på <html> og DOM-hendelser.
+(function () {
+  'use strict';
+  const SRC = /*SRC*/'';
+  // Innebygde kort kommer fra ~/.config/lopegutten-bot/userscript-cards.json ved bygging; kort lagt inn i panelet legges oppå.
+  const BUILTIN = /*CARDS*/[];
+  const root = document.documentElement;
+  const put = code => { const s = document.createElement('script'); s.textContent = code; (document.head || root).appendChild(s); s.remove() };
+
+  // Fart: spillet leser «redusert bevegelse» én gang når det laster, og korter da alle ventetider og slår av
+  // CSS-animasjoner. Byttet må skje i sidens egen kontekst før spillets kode, derfor document-start.
+  put('(' + speed.toString() + ')();');
+
+  const gmGet = (k, d) => { try { return typeof GM_getValue === 'function' ? GM_getValue(k, d) : d } catch (_) { return d } };
+  const allCards = () => { const m = new Map(); for (const c of [...BUILTIN, ...gmGet('cards', [])]) if (c && c.c) m.set(c.c, c); return [...m.values()] };
+  const publish = () => {
+    root.dataset.lggCards = JSON.stringify(allCards());
+    root.dataset.lggIncog = (typeof GM_info !== 'undefined' && GM_info && GM_info.isIncognito) ? '1' : '0';
+  };
+  publish();
+  document.addEventListener('lggang-save', () => {
+    try { const list = JSON.parse(root.dataset.lggSave || '[]'); if (Array.isArray(list) && typeof GM_setValue === 'function') GM_setValue('cards', list) } catch (_) {}
+    delete root.dataset.lggSave; publish();
+  });
+  document.addEventListener('lggang-open', () => {
+    const code = String(root.dataset.lggOpen || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); delete root.dataset.lggOpen;
+    if (!/^[A-Z0-9]{12}$/.test(code) || typeof GM_openInTab !== 'function') return;
+    // privat fane: hvert kort får egen lagring, så hovedkortet ditt forblir koblet i vanlig profil
+    GM_openInTab('https://lopegutten.com/#lgauto=' + code, { active: true, incognito: true });
+  });
+
+  const inject = () => {
+    const st = document.createElement('style'); st.textContent = '*{transition:none!important;animation:none!important}';
+    (document.head || root).appendChild(st);
+    put('(' + pageMain.toString() + ')(' + JSON.stringify(SRC) + ');');
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inject, { once: true }); else inject();
+})();
+
+function speed() {
+  const mm = window.matchMedia.bind(window);
+  const rm = q => ({ matches: true, media: String(q), onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return false } });
+  window.matchMedia = q => /prefers-reduced-motion:\s*reduce/.test(String(q)) ? rm(q) : mm(q);
+}
+
+function pageMain(SRC) {
+  'use strict';
+  if (window.__lgBot) return; window.__lgBot = true;
+  const BOT = window.__lgBOT = {};
+  const tab = {
+    evaluate: async (fn, a) => fn(a),
+    select: async (s, v) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })) },
+    fill: async s => { const e = document.querySelector(s); e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })) },
+    type: async (s, t) => { const e = document.querySelector(s); e.value += t; e.dispatchEvent(new Event('input', { bubbles: true })) },
+  };
+  BOT.browser = { tab: () => tab }; BOT.tab = tab; BOT.print = () => {};
+  BOT.EX_SAY = t => { if (BOT.__say) BOT.__say(t) };
+  // Lagene trenger sloppy mode (`with`). Hjelperne ligger på BOT, ikke på window, så spillets globale står urørt.
+  new Function('BOT', 'with (BOT) {\n' + SRC + '\n}')(BOT);
+  // app() evalueres inne i samme `with`, så den ser lagenes hjelpere (run, handle, closeAll …) som bare navn.
+  new Function('BOT', 'with (BOT) {\n(' + app.toString() + ')()\n}')(BOT);
+
+  function app() {
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    // botens egne pauser halveres (spillet er raskt med redusert bevegelse); aldri under 120 ms så dialogene rekker å åpne
+    BOT.wait = ms => new Promise(r => setTimeout(r, Math.max(120, ms * .5)));
+    if (BOT.EX_CFG) BOT.EX_CFG.deposit = 'afterVif'; // innskudd i banken først når Vålerenga er kjøpt
+    BOT.COAST = false; BOT.LATE_TRADE = true; BOT.TRIBUTE = false; BOT.BG_IMP = true; BOT.TR = true;
+
+    let mode = null, stopReq = false; // mode: 'onkel' | 'gjeng' mens noe kjører
+    // År 2000: fortsett i Imperiet når den plassen er tom (overskriv aldri et Imperiet-spill). Gudfar: spill videre.
+    const _h = BOT.handle;
+    BOT.handle = async inf => {
+      if (/y2kslip/.test(inf.cls) && !impSaved()) { const b = inf.btns.find(b => b.primary && !b.dis); if (b) { await BOT.clickIdx(b.i); log('År 2000 → Imperiet'); return 'y2k-imp' } }
+      if (/^GUDFAR/i.test(inf.title.trim())) { const b = inf.btns.find(b => !b.dis && !/AVSLUTT/i.test(b.t)); if (b) { await BOT.clickIdx(b.i); return 'gudfar-continue' } }
+      return _h(inf);
+    };
+    // Gjengjobben: korte turer mot slutten av 1999, så salget blir ferdig før år 2000.
+    const _r = BOT.route;
+    BOT.route = gi => (mode === 'gjeng' && !gi.imp && gi.day >= 3560 ? (gi.flire === 'se' ? 'pl' : 'se') : _r(gi));
+
+    // ---- panel ----
+    const PK = 'lgBot.ui';
+    const ui = (() => { try { return JSON.parse(localStorage.getItem(PK)) || {} } catch (_) { return {} } })();
+    const saveUi = () => { try { localStorage.setItem(PK, JSON.stringify(ui)) } catch (_) {} };
+    if (ui.fight == null) { let old = null; try { old = JSON.parse(localStorage.getItem('lgGjeng.ui') || '{}').fight } catch (_) {} ui.fight = old || 'gamle,stha,tveita:40'; saveUi() }
+    ui.tab = ui.tab || 'onkel';
+    const TAG = { onkel: '👑', gjeng: '🤝', ord: '🏛' };
+    const LOG = [];
+    let box;
+    const log = t => { LOG.push(new Date().toTimeString().slice(0, 8) + ' ' + (mode ? TAG[mode] + ' ' : '') + t); if (LOG.length > 80) LOG.shift(); draw() };
+    BOT.__say = log;
+    const fmt = n => (n == null ? '–' : Math.round(n).toLocaleString('nb-NO'));
+    const q = s => box.querySelector(s);
+
+    function stateTxt() {
+      const g = typeof S !== 'undefined' && S && !S.over ? S : null;
+      if (!g) return 'ingen spill i gang';
+      let t = `dag ${g.day} · ${dayDate(g.day).toISOString().slice(0, 10)} · kr ${fmt(g.money)} · bank ${fmt(g.swiss && g.swiss.bal)}`;
+      try { t += ` · makt ${fmt(makt())}` } catch (_) {}
+      if (g.wk) t += ' · Ukens Oslo'; else if (g.imp) t += ' · Imperiet';
+      return t;
+    }
+
+    function draw() {
+      if (!box) return;
+      q('.st').textContent = stateTxt();
+      q('.lg').textContent = LOG.slice(-25).join('\n'); q('.lg').scrollTop = q('.lg').scrollHeight;
+      box.classList.toggle('run', !!mode);
+      box.querySelectorAll('[data-go]').forEach(b => { b.disabled = !!mode; b.classList.toggle('on', mode && b.dataset.go === ui.running) });
+      q('.stop').disabled = !mode;
+      box.querySelectorAll('.tb').forEach(b => b.classList.toggle('sel', b.dataset.t === ui.tab));
+      box.querySelectorAll('.pane').forEach(p => p.hidden = p.dataset.t !== ui.tab);
+    }
+    function place() {
+      if (ui.x == null) { Object.assign(box.style, { right: '10px', bottom: '10px', left: 'auto', top: 'auto' }); return }
+      const x = Math.min(Math.max(0, ui.x), innerWidth - box.offsetWidth), y = Math.min(Math.max(0, ui.y), innerHeight - box.offsetHeight);
+      Object.assign(box.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' });
+    }
+    function setMin(m) { ui.min = !!m; saveUi(); box.classList.toggle('min', ui.min); q('.mn').textContent = ui.min ? '▢' : '–'; q('.mn').title = ui.min ? 'Vis' : 'Minimer'; place() }
+
+    function mount() {
+      box = document.createElement('div');
+      box.id = 'lgBot';
+      box.innerHTML = `<style>
+        #lgBot{position:fixed;right:10px;bottom:10px;z-index:2147483647;width:320px;max-width:calc(100vw - 20px);background:#111;color:#e8e8e8;border:2px solid #ffe600;font:12px/1.35 'IBM Plex Mono',monospace;box-shadow:0 4px 18px #000a;touch-action:none}
+        #lgBot .hd{display:flex;align-items:center;gap:6px;padding:5px 8px;background:#1d1d1d;cursor:move;user-select:none}
+        #lgBot .hd b{flex:1;color:#ffe600}#lgBot .dot{width:8px;height:8px;border-radius:50%;background:#555}#lgBot.run .dot{background:#3f3;box-shadow:0 0 6px #3f3}
+        #lgBot .mn{cursor:pointer;color:#bbb;padding:0 4px;font-weight:700}#lgBot .bd{padding:6px 8px 8px}
+        #lgBot.min{width:auto}#lgBot.min .bd{display:none}#lgBot.min .hd b{flex:none}
+        #lgBot .tabs{display:flex;gap:2px;margin:0 0 6px}#lgBot .tb{flex:1;background:#222;color:#bbb;border:0;border-bottom:2px solid #333;padding:6px 2px;font:700 12px 'IBM Plex Mono',monospace;cursor:pointer}
+        #lgBot .tb.sel{color:#ffe600;border-bottom-color:#ffe600;background:#1a1a1a}
+        #lgBot .st{color:#ccc;font-size:11px;margin-bottom:4px}
+        #lgBot .row{display:flex;gap:6px;margin:6px 0}
+        #lgBot .row button{flex:1;font:700 12px 'IBM Plex Mono',monospace;padding:7px 4px;border:0;cursor:pointer;background:#2a2a2a;color:#eee}
+        #lgBot .row button.main{background:#ffe600;color:#000}#lgBot .row button.on{outline:2px solid #3f3}
+        #lgBot .stop{background:#ff4040!important;color:#000!important}#lgBot button:disabled{opacity:.35;cursor:default}
+        #lgBot input,#lgBot textarea{flex:1;min-width:0;box-sizing:border-box;background:#1a1a1a;color:#eee;border:1px solid #555;padding:4px;font:11px 'IBM Plex Mono',monospace}
+        #lgBot .hint{color:#888;font-size:11px}
+        #lgBot .dd{max-height:220px;overflow:auto;border:1px solid #444;margin:4px 0}
+        #lgBot .dd button{display:block;width:100%;text-align:left;padding:6px 8px;background:#1a1a1a;color:#eee;border:0;border-bottom:1px solid #2a2a2a;cursor:pointer;font:12px 'IBM Plex Mono',monospace}
+        #lgBot .dd button:hover{background:#333}#lgBot .dd small{color:#888;margin-left:6px}
+        #lgBot .lg{white-space:pre-wrap;color:#9aa3b5;max-height:130px;overflow:auto;font-size:11px;border-top:1px solid #333;padding-top:4px;margin-top:4px}
+      </style>
+      <div class="hd"><span class="dot"></span><b>LØPEGUTTEN</b><span class="mn" title="Minimer">–</span></div>
+      <div class="bd">
+        <div class="tabs"><button class="tb" data-t="onkel">👑 Onkel</button><button class="tb" data-t="gjeng">🤝 Gjeng</button></div>
+        <div class="st"></div>
+        <div class="pane" data-t="onkel">
+          <div class="row"><button class="main" data-go="onkel">▶ SPILL</button></div>
+          <div class="row"><button data-go="lavt" title="Spillets egen «Ligg lavt» i 7 dager: søkelyset synker, men uka koster penger">🌙 Ligg lavt en uke</button></div>
+          <div class="row"><button data-go="uke" title="Åpner Ukens-vinduet og trykker SPILL UKENS OSLO">📰 UKENS OSLO</button></div>
+          <div class="row"><button data-go="havna" title="Kjøp maks last i Havna (fergehendelen, Kristiansand)">⚓ HAVNA: maks last</button><button data-go="ktsvent" title="Vent én spilldag — fergelastene resettes hver dag">⏳ Vent en dag</button></div>
+          <div class="row"><button data-go="markens" title="Utfordr Bedehusgjengen på Markens gate (62 % med torpedoer)">👊 MARKENS: utfordre</button></div>
+          <div class="hint">Ukens og Kristiansand (Havna/Markens) fungerer bare der du står. Rekordforsøk: rekord-akan.mjs.</div>
+        </div>
+        <div class="pane" data-t="gjeng">
+          <div class="row"><button class="main" data-go="alt">⭐ Alt</button></div>
+          <div class="row"><button data-go="trib">💰 Respekt</button><button data-go="kamp">🥊 Kamp</button><button data-go="jobb">📦 Jobb</button></div>
+          <div class="row"><input class="mal" placeholder="Kampmål, f.eks. gamle,stha,tveita:40" title="Bydeler i prioritert rekkefølge (gamle, stha, toyen, frogner, maj, plata, lokka, gron, tveita, grorud). «duel» = ukas duell. :40 = gå videre når vi leder med 40. Tomt = beste odds."></div>
+          <div class="row"><button class="pick">▶ Gjengoppgaver for kort ▾</button></div>
+          <div class="dd" hidden></div>
+          <div class="ed" hidden><textarea rows="7" placeholder="Én linje per kort: KODE navn"></textarea>
+            <div class="row"><button class="save">💾 Lagre kort</button><button class="cancel">Avbryt</button></div></div>
+        </div>
+        <div class="row"><button class="stop">■ STOPP</button></div>
+        <div class="lg"></div>
+      </div>`;
+      document.body.appendChild(box);
+      box.querySelectorAll('.tb').forEach(b => b.onclick = () => { ui.tab = b.dataset.t; saveUi(); draw() });
+      box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => start(b.dataset.go));
+      q('.stop').onclick = () => { if (!mode) return; stopReq = true; log('stopper etter dette steget …') };
+      { const f = q('.mal'); f.value = ui.fight; f.onchange = () => { ui.fight = f.value.trim(); saveUi(); log('Kampmål: ' + (ui.fight || 'beste odds')) } }
+      cardsUi();
+      q('.mn').onclick = e => { e.stopPropagation(); setMin(!ui.min) };
+      // dra i toppen (mus og berøring); et klikk uten bevegelse på et minimert panel åpner det
+      const hd = q('.hd');
+      hd.addEventListener('pointerdown', e => {
+        if (e.target.closest('.mn')) return;
+        const r = box.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top, sx = e.clientX, sy = e.clientY;
+        let moved = false; hd.setPointerCapture(e.pointerId);
+        const mv = ev => { if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 4) moved = true; if (!moved) return; ui.x = ev.clientX - dx; ui.y = ev.clientY - dy; place() };
+        const up = () => { hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up); if (moved) saveUi(); else if (ui.min) setMin(false) };
+        hd.addEventListener('pointermove', mv); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
+      });
+      addEventListener('resize', place);
+      setMin(ui.min); draw(); setInterval(draw, 3000);
+    }
+
+    const inGame = () => !!(typeof S !== 'undefined' && S && !S.over && !$('#game').hidden);
+    async function start(k) {
+      if (mode) return log('Holder på allerede');
+      const m = k === 'onkel' || k === 'lavt' ? 'onkel' : 'gjeng';
+      if (!inGame()) return log('Start eller fortsett et spill først.');
+      if (m === 'gjeng' && S.wk) return log('Gjengoppgavene trenger et vanlig spill, ikke Ukens Oslo.');
+      mode = m; ui.running = k; stopReq = false; draw();
+      try {
+        if (k === 'lavt') await layLowWeek();
+        else if (k === 'uke') await uke();
+        else if (k === 'havna') await havna();
+        else if (k === 'ktsvent') await ktsvent();
+        else if (k === 'markens') await markens();
+        else if (m === 'onkel') await onkel();
+        else await gjeng(k);
+      } catch (e) { log('feil: ' + String(e && e.message || e).slice(0, 80)) }
+      try { saveGame() } catch (_) {}
+      if (stopReq) log('Stoppet.');
+      mode = null; ui.running = null; stopReq = false; draw();
+    }
+
+    // ---- 👑 Onkel: hele boten ----
+    async function onkel() {
+      log('starter');
+      let stuck = 0;
+      while (!stopReq) {
+        if (!S || S.over) { await closeAll(); log('spillet er over'); break }
+        const r = await run(40, async () => stopReq);
+        const last = r.out && r.out.length ? String(r.out[r.out.length - 1]).slice(0, 70) : '';
+        if (last) log(last);
+        if (r.stop === 'cond') break;
+        if (r.stop === 'decide' || r.stop === 'stuck') {
+          const i = await info2();
+          log('ukjent dialog: ' + (i ? i.title.slice(0, 40) : '?'));
+          if (i) await fallback(i);
+          if (++stuck > 15) { log('står fast – stopper. Svar på dialogen selv og trykk SPILL.'); break }
+        } else stuck = 0;
+        try { saveGame() } catch (_) {}
+        for (const k of ['LOG', 'REP']) if (Array.isArray(BOT[k]) && BOT[k].length > 200) BOT[k].splice(0, BOT[k].length - 200);
+      }
+    }
+
+    // ---- 🌙 Ligg lavt en uke: spillets egen knapp (#layLowBtn) og 7-dagersvalget ----
+    async function layLowWeek() {
+      await settle(10);
+      const h0 = Math.round(S.heat || 0), d0 = S.day, m0 = S.money;
+      const btn = document.querySelector('#layLowBtn');
+      if (!btn || btn.disabled) return log('Ligg lavt er ikke tilgjengelig akkurat nå (er du ute og reiser?)');
+      btn.click();
+      for (let k = 0; k < 20 && !document.querySelector('#slip [data-w="7"]'); k++) await sleep(250);
+      const w7 = document.querySelector('#slip [data-w="7"]');
+      if (!w7) { await closeAll(); return log('Fant ikke valget for 7 dager') }
+      if (w7.disabled) { await closeAll(); return log('Ligg lavt en uke er sperret (for lite penger til ukas utgifter?)') }
+      w7.click();
+      for (let k = 0; k < 40 && S.day < d0 + 7; k++) await sleep(250);
+      await settle(15);
+      log(`Lå lavt i ${S.day - d0} dager · søkelys ${h0} → ${Math.round(S.heat || 0)} · kostet kr ${fmt(m0 - S.money)}`);
+    }
+
+        // ---- 📰 Ukens + Kristiansand (nov. 2026-oppløringen) ----
+    async function uke() {
+      if (S.wk) return log('Du er allerede i Ukens Oslo. Trykk ▶ SPILL for handel.');
+      if (typeof ukWindow !== 'function') return log('Spillet er ikke lastet (ukWindow mangler).');
+      ukWindow('forceOn'); log('Ukens-vinduet åpner …');
+      for (let k = 0; k < 8; k++) { await settle(3);
+        const b = [...document.querySelectorAll('#slip button')].find(b => b.offsetParent && !b.disabled && /SPILL UKENS OSLO/i.test(b.innerText));
+        if (b) { b.click(); log('Ukens-forsøket er i gang. Trykk ▶ SPILL for handel.'); return }
+      }
+      log('Fant ikke SPILL UKENS OSLO — trykk den selv i avisen.');
+    }
+    async function havna() {
+      if (typeof ktsHere !== 'function' || !ktsHere()) return log('Du må stå i Kristiansand.');
+      ktsHavna(); await settle(8);
+      const mx = [...document.querySelectorAll('#slip .body button.mx')].filter(b => b.offsetParent && !b.disabled);
+      if (!mx.length) return log('Ingen laster tilgjengelig i dag. Trykk ⏳ Vent en dag.');
+      mx.forEach(b => b.click()); await settle(4);
+      const buy = document.querySelector('#ktsBuy');
+      if (buy && !buy.disabled) { buy.click(); log('KJØP: ' + (document.querySelector('#ktsTot')?.textContent || '').trim()) }
+      else log('KJØP utilgjengelig (for lite penger eller tomt).');
+    }
+    async function ktsvent() {
+      if (typeof ktsWaitDay !== 'function') return log('Ikke i Kristiansand.');
+      ktsWaitDay(); log('Ventet én spilldag — fergelastene resettes.');
+    }
+    async function markens() {
+      if (typeof ktsMarkens !== 'function' || !ktsHere()) return log('Du må stå i Kristiansand.');
+      ktsMarkens(); await settle(10);
+      const f = document.querySelector('[data-f="1"]');
+      if (f && f.offsetParent && !f.disabled) { f.click(); await settle(10) }
+      const torp = [...document.querySelectorAll('.fzc')].find(c => c.offsetParent && c.dataset.fz === 'torp');
+      if (torp) { torp.click(); log('Torpedoene valgt.'); await settle(3) }
+      const tr = document.querySelector('#slip .swp .swtrack') || document.querySelector('#slip .swp');
+      if (tr) { tr.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); log('Kampen starter …') }
+      else log('Fant ikke kamp-valget. Trykk SLÅSS selv.');
+    }
+    // ---- 🤝 Gjeng: tributt, gatekamp, ukejobb ----
+    async function settle(max = 40) {
+      for (let k = 0; k < max; k++) {
+        const i = await info2(); if (!i) return true;
+        if (/gjslip|kgslip/.test(i.cls)) { await closeAll(); continue }
+        const h = await handle(i); if (h === 'decide') await fallback(i);
+        await sleep(500);
+      }
+      return !(await info2());
+    }
+    async function me() {
+      for (let k = 0; k < 6; k++) { const d = await gPost('me'); if (d && d.ok) { GJ = d; GJt = Date.now(); return d } await sleep(1500 * (k + 1)) }
+      return null;
+    }
+    // Respekt per innbetaling er best rundt kr 130 000 (166 respekt); siste innbetaling treffer taket.
+    async function tribute() {
+      const d = await me(); if (!d || !d.gang) return log('Ikke i en gjeng / ingen kontakt');
+      let left = d.respCap - d.respToday;
+      if (left <= 0) return log(`Respekt allerede full (${d.respToday}/${d.respCap})`);
+      await closeAll(); gjengDialog('k');
+      for (let k = 0; k < 40 && !document.querySelector('#slip #gTGo'); k++) await sleep(500);
+      if (!document.querySelector('#slip #gTGo')) { await closeAll(); return log('Fant ikke tributt-skjemaet (er du i et vanlig spill?)') }
+      let paid = 0, n = 0;
+      while (left > 0 && n < 80 && !stopReq) {
+        const money = Math.floor(S.money);
+        const fill = Math.ceil(1e6 * 10 ** ((left - 396) / 300) * 1.02);
+        const amt = Math.max(1000, Math.min(left <= 140 ? fill : 130000, money - 100000));
+        if (money - amt < 100000) { log('For lite penger igjen'); break }
+        const ta = document.querySelector('#gTA'), go = document.querySelector('#gTGo'), m = document.querySelector('#gTM');
+        if (!ta || !go) break;
+        const before = m.textContent; ta.value = String(amt); go.click();
+        for (let k = 0; k < 120; k++) { await sleep(250); if (!go.disabled && m.textContent !== before) break } // opptil 30 s: serveren er treg når mange betaler
+        n++;
+        const got = /fikk\s+([\d\s ]+)\s+respekt/i.exec(m.textContent);
+        if (!got) { log('Stopp: ' + m.textContent); break }
+        const r = +got[1].replace(/\D/g, ''); paid += amt; left -= r;
+        if (r <= 0) break;
+      }
+      await closeAll();
+      const d2 = await me();
+      log(`Respekt ${d2 ? d2.respToday : '?'}/${d2 ? d2.respCap : '?'} · betalt kr ${kr(paid)} i ${n} innbetalinger`);
+    }
+    // Dagens gatekamp: første bydel i kampmålet der vi leder med mindre enn marginen, ellers beste odds × gevinst.
+    async function fight() {
+      const m = await kgLoad(true); if (!m || !m.me) return log('Fikk ikke kartet');
+      if (!(m.left > 0)) return log('Dagens kamp er allerede tatt');
+      const str = kgStr(), rows = [];
+      for (const d of m.dists) {
+        let P = null;
+        for (let k = 0; k < 4 && !(P && P.ok); k++) { P = await kgPost('pre', { d: d.id, str }); if (!(P && P.ok)) await sleep(1500 * (k + 1)) }
+        const mine = (d.pts.find(p => p.gid === m.me.gid) || {}).pts || 0, oth = Math.max(0, ...d.pts.filter(p => p.gid !== m.me.gid).map(p => p.pts));
+        if (P && P.ok) rows.push({ id: d.id, name: d.name, chance: P.chance, gain: P.gain || m.win, duel: !!P.duel, lead: mine - oth });
+        await sleep(300);
+      }
+      rows.sort((a, b) => b.chance * b.gain - a.chance * a.gain);
+      if (!rows.length) return log('Fikk ingen odds');
+      const [list, mg] = String(ui.fight || '').trim().split(':'), want = (list || '').split(',').map(x => x.trim()).filter(Boolean), margin = +mg || 20;
+      const rowOf = id => id === 'duel' ? rows.find(r => r.duel) : rows.find(r => r.id === id);
+      const hit = want.map(id => ({ id, r: rowOf(id) })).find(x => x.r && (x.id === 'duel' || x.r.lead < margin));
+      const best = (hit && hit.r) || (want.length && rowOf(want[want.length - 1])) || rows[0];
+      log(`Kamp: ${best.name} (${best.chance} %, +${best.gain}, leder ${best.lead >= 0 ? '+' : ''}${best.lead})`);
+      await closeAll(); kgFight(best.id);
+      let res = null;
+      for (let k = 0; k < 40 && !res; k++) {
+        await sleep(500);
+        const s = document.querySelector('#slip'); if (!s || $('#veil').hidden) continue;
+        if (!/kgslip/.test(s.className)) { res = s.innerText.replace(/\s+/g, ' ').slice(0, 120); break }
+        const r = s.querySelector('.kgres'); if (r) { res = r.textContent.trim() + ' · ' + (s.querySelector('.kgresx')?.textContent || ''); break }
+        const go = [...s.querySelectorAll('footer button.primary')].find(b => /SLÅSS|KJEMP|FIGHT|SLÅ/i.test(b.innerText));
+        if (go && s.querySelector('.kgchance')) { if (go.disabled) { res = 'Kampknappen er av'; break } go.click() }
+      }
+      log(res || 'Ingen resultat');
+      await closeAll();
+    }
+    // Handle til dagens andel av ukas salgsjobb er solgt, og send den inn.
+    async function job() {
+      const d = await me(); const j = d && d.job;
+      if (!j) return log('Ingen gjengjobb');
+      if (j.done) return log('Ukas gjengjobb er fullført');
+      if (j.myToday >= j.perDay) return log(`Dagens andel er full (kr ${kr(j.myToday)})`);
+      const need = j.perDay - j.myToday, key = j.kind === 'fight' ? 'fight' : 'sale';
+      log(`Gjengjobb: selger for kr ${kr(need)} …`);
+      let sold = 0;
+      const stopAt = Date.now() + 20 * 60000;
+      while (Date.now() < stopAt && !stopReq) {
+        const r = await run(40, async () => stopReq || GQ[key] + sold >= need);
+        if (GQ[key] > 0) { const q = GQ[key]; await gFlush(); sold += q }
+        if (sold >= need) break;
+        if (r.stop === 'over') { await settle(); if (inGame()) continue }
+        if (r.stop === 'over' || r.stop === 'stuck' || r.stop === 'decide') { log('Stoppet: ' + r.stop); break }
+      }
+      await gFlush();
+      const d2 = await me();
+      log(`Gjengjobb ${d2 ? 'kr ' + kr(d2.job.prog) + ' / ' + kr(d2.job.target) + ' · i dag kr ' + kr(d2.job.myToday) : '?'}`);
+      try { saveGame() } catch (_) {}
+    }
+    async function gjeng(k) {
+      await settle();
+      if (k === 'alt' || k === 'trib') await tribute();
+      if ((k === 'alt' || k === 'kamp') && !stopReq) await fight();
+      if ((k === 'alt' || k === 'jobb') && !stopReq) await job();
+      await settle();
+      log('Ferdig');
+    }
+
+    // ---- kortvelger: gjengoppgavene for ett spillerkort i en ny privat fane ----
+    const root = document.documentElement;
+    const cards = () => { try { return JSON.parse(root.dataset.lggCards || '[]') } catch (_) { return [] } };
+    const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    function cardsUi() {
+      const dd = q('.dd'), ed = q('.ed'), ta = ed.querySelector('textarea');
+      const drawList = () => {
+        const L = cards();
+        dd.innerHTML = L.map(c => `<button data-code="${esc(c.c)}">${esc(c.n || c.c.slice(0, 4))}<small>${esc(c.c.slice(0, 4))}…</small></button>`).join('')
+          + `<button data-a="edit">⚙ ${L.length ? 'Rediger kortlista' : 'Legg inn kortene dine'}</button>`;
+      };
+      q('.pick').onclick = () => { ed.hidden = true; drawList(); dd.hidden = !dd.hidden };
+      dd.onclick = e => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.a === 'edit') { dd.hidden = true; ta.value = cards().map(c => c.c + ' ' + (c.n || '')).join('\n'); ed.hidden = false; return }
+        root.dataset.lggOpen = b.dataset.code; document.dispatchEvent(new Event('lggang-open'));
+        dd.hidden = true; log('Åpner privat fane for ' + b.textContent);
+      };
+      ed.querySelector('.cancel').onclick = () => { ed.hidden = true };
+      ed.querySelector('.save').onclick = () => {
+        // samme format som cards.txt: «KODE kallenavn», #-kommentarer, koder med eller uten bindestrek
+        const list = [];
+        for (const line of ta.value.split('\n')) {
+          const t = line.trim(); if (!t || t.startsWith('#')) continue;
+          const [first, ...rest] = t.split(/\s+/); const c = first.toUpperCase().replace(/[^A-Z0-9]/g, '');
+          if (/^[A-Z0-9]{12}$/.test(c) && !list.some(x => x.c === c)) list.push({ c, n: rest.join(' ') });
+        }
+        root.dataset.lggSave = JSON.stringify(list); document.dispatchEvent(new Event('lggang-save'));
+        ed.hidden = true; log(`Lagret ${list.length} kort`);
+      };
+    }
+
+    // ---- automodus: en fane åpnet som #lgauto=KODE kobler kortet, fortsetter spillet og kjører alt ----
+    async function auto(code) {
+      const tag = code.slice(0, 4);
+      ui.tab = 'gjeng'; draw();
+      document.title = '⏳ ' + tag + ' – gjengen';
+      log('Kort ' + tag + ': kobler til …');
+      for (let k = 0; k < 120 && !(typeof restoreDialog === 'function' && typeof gPost === 'function' && typeof skyPull === 'function'); k++) await sleep(500);
+      if (store.get('cardCode', '') !== code) {
+        // en vanlig (ikke-privat) fane holder ditt eget kort; å bytte der ville koble det fra
+        if (store.get('cardCode', '') && root.dataset.lggIncog !== '1' && !confirm(`Denne fanen er koblet til et annet spillerkort.\nBytte til ${tag} her? Gjør det bare i et privat vindu.`)) return log('Avbrutt');
+        restoreDialog(code);
+        for (let k = 0; k < 40 && !document.querySelector('#kIn'); k++) await sleep(250);
+        for (let k = 0; k < 12 && store.get('cardCode', '') !== code; k++) { const g = document.querySelector('#kGo'); if (g && !g.disabled) g.click(); await sleep(1500) }
+        if (store.get('cardCode', '') !== code) { document.title = '❌ ' + tag; return log('Fikk ikke koblet kortet') }
+        await sleep(3000);
+      }
+      // Imperiet først: der er figuren oftest sterkest og har mest penger til tributt og salg.
+      for (let k = 0; k < 20 && !inGame(); k++) {
+        await settle(10);
+        if (!store.get('save', null) && !store.get('saveI', null)) { await skyPull('card'); await sleep(2000); continue }
+        if ($('#title').hidden) { await sleep(1500); continue }
+        if (impSaved()) impResume(); else if (loadSave()) resumeGame(); else break;
+        await sleep(1500);
+      }
+      if (!inGame()) { document.title = '❌ ' + tag; return log('Fant ikke noe spill på kortet') }
+      await start('alt');
+      try { saveGame() } catch (_) {}
+      try { await skyPush(S && S.imp ? 'saveI' : 'save'); await skyPush('prof') } catch (_) {}
+      document.title = '✅ ' + tag + ' – ferdig';
+      log('Ferdig – du kan lukke fanen');
+    }
+
+    const boot = () => {
+      if (!(document.body && typeof S !== 'undefined')) return setTimeout(boot, 500);
+      mount();
+      const m = /lgauto=([A-Z0-9]{12})/.exec(location.hash);
+      if (m) { history.replaceState(null, '', location.pathname + location.search); auto(m[1]) }
+    };
+    boot();
+  }
+}

@@ -63,7 +63,7 @@ async function reattach() {
 }
 
 while (Date.now() < stopAt) { try {
-  const st = await page.evaluate(() => (typeof S !== 'undefined' && S) ? { day: S.day, money: Math.round(S.money), rank: S.rankIdx, heat: Math.round(S.heat || 0), over: S.over, imp: S.imp, kts: S.kts ? { arr: S.kts.arr, st: S.kts.st, on: S.kts.on } : null } : null);
+  const st = await page.evaluate(() => (typeof S !== 'undefined' && S) ? { day: S.day, money: Math.round(S.money), rank: S.rankIdx, heat: Math.round(S.heat || 0), over: S.over, imp: S.imp, kts: S.kts ? { arr: S.kts.arr, st: S.kts.st, on: S.kts.on, roy: { cool: S.kts.roy?.cool || 0 }, lev: S.kts.g?.lev, levN: S.kts.g?.levN } : null } : null);
   if (!st) { say('S borte — stopper'); break }
   if (st.over) { say('OVER dag ' + st.day); break }
   if (Date.now() >= stopAt) break;
@@ -136,6 +136,13 @@ while (Date.now() < stopAt) { try {
       return { t: s.querySelector('h3')?.textContent?.trim(), cls: s.className, txt: (s.querySelector('.body')?.innerText || '').replace(/\s+/g, ' ').slice(0, 350), bd: [...s.querySelectorAll('.body button,[data-kst],[data-w]')].filter(b => b.offsetParent).map(b => ({ t: (b.innerText || '').trim().slice(0, 22), k: b.getAttribute('data-kst'), w: b.getAttribute('data-w') })) } }).catch(() => null);
       say('DUMP ' + JSON.stringify(dd)) }
     await sleep(1400); continue;
+  }
+  // kamp-utsettelse (7 dager etter tap): spol spilldager til nytt forsøk er mulig
+  if (st.kts && st.kts.roy && st.day < (st.kts.roy.cool || 0)) {
+    globalThis._w7 = (globalThis._w7 || 0) + 1;
+    if (globalThis._w7 % 3 === 1) say('→ gjenkamp om ' + (st.kts.roy.cool - st.day) + ' dager — spoler');
+    for (let i = 0; i < 5 && st.day < st.kts.roy.cool; i++) { await page.evaluate(() => { if (typeof ktsWaitDay === 'function') ktsWaitDay() }); await sleep(1200); st.day++ }
+    continue;
   }
   // ingen modal: KTS-kortet i bystripen, ellers hvile ved høy heat
   if (globalThis._havnaTom) {

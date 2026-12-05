@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.1.2
+// @version      2.1.3
 // @description  Ett panel med to faner. 👑 Onkel (handel, Ukens, Kristiansand): spiller kortet du er logget inn med (handel, bydeler med steder og selgere, produksjon, underbosser, Bergen, Tromsø, Imperiet). 🤝 Gjeng: tributt, dagens gatekamp, ukas gjengjobb, og alle kortene i private faner. 🏛 Ordfører: Imperiet til valget er avgjort. Bare spillets egne knapper.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -42,9 +42,16 @@
   });
   document.addEventListener('lggang-open', () => {
     const code = String(root.dataset.lggOpen || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); delete root.dataset.lggOpen;
-    if (!/^[A-Z0-9]{12}$/.test(code) || typeof GM_openInTab !== 'function') return;
-    // privat fane: hvert kort får egen lagring, så hovedkortet ditt forblir koblet i vanlig profil
-    GM_openInTab('https://lopegutten.com/#lgauto=' + code, { active: true, incognito: true });
+    if (!/^[A-Z0-9]{12}$/.test(code)) return;
+    const u = 'https://lopegutten.com/#lgauto=' + code;
+    // privat fane først (hvert kort får egen lagring); uten inkognito-rettighet: vanlig fane
+    let ok = false;
+    if (typeof GM_openInTab === 'function') {
+      try { const t = GM_openInTab(u, { active: true, incognito: true }); ok = !!t } catch (_) { ok = false }
+      if (!ok) { try { const t = GM_openInTab(u, { active: true }); ok = !!t } catch (_) { ok = false } }
+    }
+    if (!ok) { const w = window.open(u, '_blank'); ok = !!w }
+    if (!ok) alert('Nettleseren blokkerer ny fane — tillat pop-ups for lopegutten.com.');
   });
 
   const inject = () => {

@@ -43,7 +43,7 @@ async function tilUkens() {
     if (st.ukeOpen) { await page.evaluate(() => { const b = [...document.querySelectorAll('#slip button')].find(b => /SPILL UKENS OSLO|SPILL NA/i.test(b.innerText) && !b.disabled); if (b) b.click() }); say('steg: SPILL UKENS OSLO trykket'); await sleep(2500); return true }
     if (false) { await page.evaluate(() => { [...document.querySelectorAll('#slip footer button')].find(b => /SPILL UKENS|SPILL NA/i.test(b.innerText) && !b.disabled).click() }); say('steg: SPILL NA trykket'); return true }
     if (st.inGame) { await page.evaluate(() => document.querySelector('#newBtn')?.click()); say('steg: nytt spill-dialog'); await sleep(900); await page.evaluate(() => { [...document.querySelectorAll('#slip footer button')].filter(b => !b.disabled).find(b => /^OK$/i.test(b.innerText.trim()))?.click() }); await sleep(1600); continue }
-    if (st.title) { await page.evaluate(() => { if (typeof ukWindow === 'function') ukWindow('forceOn') }); say('steg: ukens-vindu'); await sleep(2500); continue }
+    if (st.title) { await page.evaluate(() => { if (typeof ukStart === 'function') { window.UK_FORCE = window.UK_FORCE || { on: true }; ukStart() } }); say('steg: ukStart'); await sleep(4000); continue }
     await sleep(1500);
   }
   return false;
@@ -101,7 +101,7 @@ while (true) { try {
     if (buy) {
       const did = await page.evaluate(() => { const num = t => +String(t).replace(/[^0-9]/g, '') || 0;
         const rows = [...document.querySelectorAll('#slip tbody tr')];
-        let budget = Math.min(S.money * 0.9, S.money - 2500); if (budget < 1000) return 'tom';
+        let budget = Math.max(200, Math.min(S.money * 0.9, S.money - 250)); if (budget < 100) return 'tom';
         let put = false;
         for (const r of rows) { const inp = r.querySelector('input[type=number]'); if (!inp) continue;
           const id = inp.dataset.id; const price = num(r.querySelectorAll('td')[1].textContent);
@@ -143,7 +143,7 @@ while (true) { try {
   if (st.heat > 30) { await page.evaluate(() => { layLow() }); say('→ ligger lavt (heat ' + st.heat + ')'); await sleep(1500); continue }
   const nInv = Object.values(st.inv).reduce((a, b) => a + b, 0);
   if (nInv > 0) { await page.evaluate(() => { doSell() }); say('→ selger ' + nInv + ' enheter'); await sleep(1500); continue }
-  if (st.money < 9000) {
+  if (st.money < 2600) {
     if (st.money < 2500) { const ln = await page.evaluate(() => { try { if (typeof S !== 'undefined' && !S.loan && typeof loanDialog === 'function') { loanDialog(); return 'lån' } } catch (_) {} return null }); if (ln) { say('→ blakk: ber om lån'); await sleep(2500); continue } }
     await page.evaluate(() => { waitDay() }); if (!globalThis._w) globalThis._w = 0; if (++globalThis._w % 25 === 0) say('→ venter (kr ' + st.money + ' dag ' + st.day + ')'); await sleep(st.money < 5000 ? 400 : 1500); continue }
   if (st.day - lastBuy < 12) { await page.evaluate(() => { waitDay() }); say('→ venter frakt (dag ' + st.day + ')'); await sleep(1500); continue }

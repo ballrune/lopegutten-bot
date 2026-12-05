@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.1.5
+// @version      2.1.6
 // @description  Ett panel med to faner. 👑 Onkel (handel, Ukens, Kristiansand): spiller kortet du er logget inn med (handel, bydeler med steder og selgere, produksjon, underbosser, Bergen, Tromsø, Imperiet). 🤝 Gjeng: tributt, dagens gatekamp, ukas gjengjobb, og alle kortene i private faner. 🏛 Ordfører: Imperiet til valget er avgjort. Bare spillets egne knapper.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -178,7 +178,7 @@ function pageMain(SRC) {
           <div class="row"><button data-go="uke" title="Åpner Ukens-vinduet og trykker SPILL UKENS OSLO">📰 UKENS OSLO</button></div>
           <div class="row"><button data-go="havna" title="Kjøp maks last i Havna (fergehendelen, Kristiansand)">⚓ HAVNA: maks last</button><button data-go="ktsvent" title="Vent én spilldag — fergelastene resettes hver dag">⏳ Vent en dag</button></div>
           <div class="row"><button data-go="markens" title="Utfordr Bedehusgjengen på Markens gate (62 % med torpedoer)">👊 MARKENS: utfordre</button></div>
-          <div class="row"><button data-go="ktsfull" title="Fullfør hele Kristiansand: Havna → Markens → Dyreparken (3/3)">🌍 KRISTIANSAND: fullfør 3/3</button></div>
+          <div class="row"><button data-go="ktsfull" title="Fullfør hele Kristiansand: Havna → Markens → Dyreparken (3/3)">🌍 KRISTIANSAND: ett steg (3/3)</button></div>
           <div class="hint">Ukens og Kristiansand (Havna/Markens) fungerer bare der du står. Rekordforsøk: rekord-akan.mjs.</div>
         </div>
         <div class="pane" data-t="gjeng">
@@ -310,60 +310,45 @@ function pageMain(SRC) {
       if (tr) { tr.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); log('Kampen starter …') }
       else log('Fant ikke kamp-valget. Trykk SLÅSS selv.');
     }
-        // ---- 🌍 Kristiansand: full kjede (Havna -> Markens -> Dyreparken) ----
+        // ---- 🌍 Kristiansand: ETT steg per trykk (ingen looper som kan fryse) ----
     async function ktsfull() {
       if (typeof ktsHere !== 'function') return log('Spillet er ikke lastet.');
-      log('KTS: fullfører 3/3 …');
-      for (let k = 0; k < 400 && !stopReq; k++) {
-        const kS = ktsS();
-        if (ktsHere() && kS.st >= 3) { log('Kristiansand 3/3 ferdig ✅'); return }
-        // utsettelse etter tap: spol spilldager til gjenkampen er mulig
-        if (kS.st === 1 && S.day < (kS.roy?.cool || 0)) {
-          if (k % 10 === 0) log('Markens gjenkamp om ' + ((kS.roy?.cool || 0) - S.day) + ' dager — spoler spilldager …');
-          if (S.heat > 35) { try { layLow() } catch (_) {} } else { try { ktsWaitDay() } catch (_) {} }
-          await settle(6); continue;
+      if (!ktsHere()) return log('Du må stå i Kristiansand.');
+      const kS = ktsS();
+      if (kS.st >= 3) return log('Kristiansand 3/3 ferdig ✅');
+      // utsettelse etter tap: vent dager via spillets egen knapp
+      if (kS.st === 1 && S.day < (kS.roy?.cool || 0)) { try { ktsWaitDay() } catch (_) {} return log('Gjenkamp om ' + ((kS.roy?.cool || 0) - S.day) + ' dager — ventet én dag. Trykk igjen for å spole videre.'); }
+      const v = document.querySelector('#veil');
+      if (v && !v.hidden) {
+        const s = document.querySelector('#slip');
+        const txt = (s.querySelector('.body')?.innerText || '') + ' ' + (s.querySelector('h3')?.textContent || '');
+        const f = [...s.querySelectorAll('[data-f="1"]')].filter(b => b.offsetParent && !b.disabled)[0];
+        if (f) { f.click(); return log('Utfordrer … trykk igjen om noen sekunder.') }
+        if (/Knyttnevene|BEDEHU|GULLTANN/.test(txt.toUpperCase())) {
+          const torp = [...s.querySelectorAll('.fzc')].find(c => c.offsetParent && c.dataset.fz === 'torp');
+          if (torp && !torp.classList.contains('on')) { torp.click(); return log('Torpedoene valgt.') }
+          const tr = s.querySelector('.swp .swtrack') || s.querySelector('.swp');
+          if (tr) { tr.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); return log('Kampen starter …') }
         }
-        const v = document.querySelector('#veil');
-        if (v && !v.hidden) {
-          const s = document.querySelector('#slip');
-          const txt = (s.querySelector('.body')?.innerText || '') + ' ' + (s.querySelector('h3')?.textContent || '');
-          // 1) kamp-start-knapp
-          const f = [...s.querySelectorAll('[data-f="1"]')].filter(b => b.offsetParent && !b.disabled)[0];
-          if (f) { f.click(); log('utfordrer …'); await settle(10); continue }
-          // 2) kamp-valg: torpedoer + sveip
-          if (/Knyttnene|Knytnevene|BEDEHU|GULLTANN/.test(txt.toUpperCase())) {
-            const torp = [...s.querySelectorAll('.fzc')].find(c => c.offsetParent && c.dataset.fz === 'torp');
-            if (torp && !torp.classList.contains('on')) { torp.click(); await settle(3); continue }
-            const tr = s.querySelector('.swp .swtrack') || s.querySelector('.swp');
-            if (tr) { tr.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await settle(12); continue }
-          }
-          // 3) havna: maks last + KJØP
-          if (document.querySelector('#ktsBuy')) {
-            const mx = [...s.querySelectorAll('.body button.mx')].filter(b => b.offsetParent && !b.disabled);
-            if (mx.length) { mx.forEach(b => b.click()); await settle(4); }
-            const buy = document.querySelector('#ktsBuy');
-            if (buy && !buy.disabled) { buy.click(); log('HAVNA: last kjøpt'); } await settle(6); continue;
-          }
-          // 4) lever sprit til Gulltann (Dyreparken-leverandør)
-          const lev = [...s.querySelectorAll('[data-l="1"]')].filter(b => b.offsetParent && !b.disabled)[0];
-          if (lev) { lev.click(); log('LEVER sprit til Gulltann'); await settle(6); continue }
-          // 5) generisk: OK/VIDERE, ellers fremste knapp
-          const x = [...s.querySelectorAll('footer button')].filter(b => !b.disabled && b.offsetParent).find(b => /^(OK|VIDERE|NESTE|FORTSETT|SENERE|JEG ER KLAR|TIL MÅNEDENS BESTE|SLÅSS)$/i.test(b.innerText.trim()));
-          if (x) { x.click(); await settle(5); continue }
-          const vis = [...s.querySelectorAll('button,.sbtn')].filter(b => b.offsetParent && !b.disabled && !/gi opp/i.test(b.innerText || ''));
-          const p = vis.find(b => b.closest('footer') && b.classList.contains('primary')) || vis[vis.length - 1];
-          if (p) { p.click(); await settle(5); continue }
-          await settle(4); continue;
+        if (document.querySelector('#ktsBuy')) {
+          const mx = [...s.querySelectorAll('.body button.mx')].filter(b => b.offsetParent && !b.disabled);
+          mx.forEach(b => b.click());
+          const buy = document.querySelector('#ktsBuy');
+          if (buy && !buy.disabled) { buy.click(); return log('HAVNA: last kjøpt.') }
+          return log('Budene tomme — trykk ⏳ Vent en dag og så ⚓ igjen.');
         }
-        // ingen modal: lever spirit-mangel? kjøp i havna senere — klikk pågående steg
-        if (typeof ktsWaitDay === 'function' && S && S.heat > 35) { layLow(); await settle(3); continue }
-        const st = document.querySelector('#ktsHere [data-kst].on') || document.querySelector('#ktsHere [data-kst]');
-        if (st) { st.click(); log('KTS-steg: ' + (st.innerText || '').trim().slice(0, 24)); await settle(6); continue }
-        if (typeof ktsWaitDay === 'function') { ktsWaitDay(); await settle(4); continue }
+        const lev = [...s.querySelectorAll('[data-l="1"]')].filter(b => b.offsetParent && !b.disabled)[0];
+        if (lev) { lev.click(); return log('LEVER sprit til Gulltann.') }
+        const x = [...s.querySelectorAll('footer button')].filter(b => !b.disabled && b.offsetParent).find(b => /^(OK|VIDERE|NESTE|FORTSETT|SENERE|JEG ER KLAR|SLÅSS)$/i.test(b.innerText.trim()));
+        if (x) { x.click(); return log('Videre.') }
+        return log('Ingen handling her — trykk ⏳ Vent en dag eller naviger manuelt.');
       }
-      log('KTS: tidsavgrenset — kjør igjen.');
+      const st = document.querySelector('#ktsHere [data-kst].on') || document.querySelector('#ktsHere [data-kst]');
+      if (st) { st.click(); return log('Åpner steg: ' + (st.innerText || '').trim().slice(0, 24) + ' — trykk igjen.') }
+      try { ktsWaitDay() } catch (_) {}
+      return log('Ventet én dag.');
     }
-    // ---- 🤝 Gjeng: tributt, gatekamp, ukejobb ----
+    // ---- 🤝 Gjeng:    // ---- 🤝 Gjeng: tributt, gatekamp, ukejobb ----
     async function settle(max = 40) {
       for (let k = 0; k < max; k++) {
         const i = await info2(); if (!i) return true;

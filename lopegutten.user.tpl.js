@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.1.4
+// @version      2.1.5
 // @description  Ett panel med to faner. 👑 Onkel (handel, Ukens, Kristiansand): spiller kortet du er logget inn med (handel, bydeler med steder og selgere, produksjon, underbosser, Bergen, Tromsø, Imperiet). 🤝 Gjeng: tributt, dagens gatekamp, ukas gjengjobb, og alle kortene i private faner. 🏛 Ordfører: Imperiet til valget er avgjort. Bare spillets egne knapper.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -317,6 +317,12 @@ function pageMain(SRC) {
       for (let k = 0; k < 400 && !stopReq; k++) {
         const kS = ktsS();
         if (ktsHere() && kS.st >= 3) { log('Kristiansand 3/3 ferdig ✅'); return }
+        // utsettelse etter tap: spol spilldager til gjenkampen er mulig
+        if (kS.st === 1 && S.day < (kS.roy?.cool || 0)) {
+          if (k % 10 === 0) log('Markens gjenkamp om ' + ((kS.roy?.cool || 0) - S.day) + ' dager — spoler spilldager …');
+          if (S.heat > 35) { try { layLow() } catch (_) {} } else { try { ktsWaitDay() } catch (_) {} }
+          await settle(6); continue;
+        }
         const v = document.querySelector('#veil');
         if (v && !v.hidden) {
           const s = document.querySelector('#slip');

@@ -94,6 +94,17 @@ async function rnDialog(inf) {
     if (t) { AST.task = t; await clickSel(`#slip .rntask button[data-rt="${t}"]`); say('ran: oppgave ' + t); return 'rn-task' }
     const c = await clickBtn(/^Lukk|^Close/); if (c) return 'rn-winclose';
   }
+  // EKSPLISITT: trykk «Jeg er med» på ran/transport-dialoger (aldri Nei takk)
+  const joinBtn = await X(() => { const s = document.querySelector('#slip'); if (!s) return null;
+    const b = [...s.querySelectorAll('footer button,.body button')].filter(b => b.offsetParent && !b.disabled && /Jeg er med|Bli med|MED PÅ/i.test(b.innerText))[0];
+    if (b) { b.click(); return 1 } return 0 });
+  if (joinBtn) { say('ran: MED (eksplisitt) på ' + inf.title.slice(0, 44)); return 'rn-join' }
+  if (/TVEITA-GUTTA|TRANSPORT/i.test(inf.title.toUpperCase())) {
+    const ok = await X(() => { const s = document.querySelector('#slip'); if (!s) return null;
+      const b = [...s.querySelectorAll('footer button,.body button')].filter(b => b.offsetParent && !b.disabled && !/nei takk|avbryt|lukk|senere/i.test(b.innerText))[0];
+      if (b) { b.click(); return 1 } return 0 });
+    if (ok) { say('transport: med på kuppet'); return 'rn-transport' }
+  }
   const c = await clickBtn(/Jeg er med|Spill av|Åpne mappa|Vent \(anbefalt\)|^Vent$|Videre|Neste|^Lukk/);
   if (c) { if (/jeg er med/i.test(c)) say('ran: med på ' + inf.title); return 'rn ' + c }
   return null;
@@ -232,6 +243,11 @@ async function lateStep(s) {
     for (const id of st.free.slice(0, 3)) {
       if ((await X(() => S.money)) < 5e6) break;
       await globalThis.openRoom('gata', 'street');
+      const odds = await X(() => { const s = document.querySelector('#slip'); if (!s) return null;
+        const m = s.querySelector('.skmeter'); const pc = m ? +(m.dataset.p || 0) : null;
+        const oddsEl = s.querySelector('.odds'); const o2 = oddsEl ? +((oddsEl.innerText || '').match(/(\d+)\s*%/)?.[1] || 0) : 0;
+        return pc ?? o2 });
+      if (odds != null && odds < 55) { await globalThis.closeAll(); continue }
       out.push(id + ':' + await globalThis.hqBuy(`[data-take="${id}"]`));
       await globalThis.closeAll();
     }

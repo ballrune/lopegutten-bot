@@ -382,6 +382,7 @@ async function bankStep(s) {
   if (!b.open) act = dep && b.m > BANKKEEP() + 300000 ? 'open' : null;
   else if (wantVif && b.bal > 0) act = 'out';
   else if (!wantVif && dep && b.m >= 2 * BANKKEEP()) act = 'in';
+  else if (dep && b.bal > 1e8 && b.m < 5e7) act = 'out'; // ta ut kapital når kontanten er tom (drift + bydeler)
   if (!act) return null;
   await closeAll(); await X(() => { setTimeout(() => bankDialog(), 10) }); await sleep(1500);
   const r = await X(async ([act, keep]) => {
@@ -434,6 +435,23 @@ async function skapDialog(inf) {
 // Gudfar-grener gir 25 % av formuen (maks 150 000), Imperiet-grener 35 % (maks 250 000), Mastermind 5 % (maks 20 000)
 // og −10 søkelys, lavere rang bare −4 til −8 søkelys. Ring når utbetalingen er på maks, eller når vi er blakke
 // (i stedet for Lånehaien), og de andre når søkelyset er høyt.
+// ---- Bydel-taker (★4): ta manglende bydeler i gata, bare ved god sjanse ----
+async function distTakeStep(s) {
+  if (s.rank < 5) return null;
+  const n = await X(() => (S && S.dist) ? Object.keys(S.dist).length : 0);
+  if (n >= 6) return null;
+  await openRoom('gata', 'street');
+  const r = await X(() => { const s = document.querySelector('#slip'); if (!s) return null;
+    const btns = [...s.querySelectorAll('[data-take]')].filter(b => b.offsetParent && !b.disabled);
+    if (!btns.length) return 'ingen-ta';
+    const odds = (() => { const m = s.querySelector('.skmeter'); if (m) return +(m.dataset.p || 0); const o = s.querySelector('.odds'); return o ? +((o.innerText || '').match(/(\d+)\s*%/)?.[1] || 0) : 55 })();
+    if (odds < 55) return 'lav(' + odds + '%)';
+    btns[0].click(); return 'tar ' + (btns[0].dataset.take || '?') + ' @' + odds + '%';
+  });
+  await closeAll();
+  if (r && r !== 'ingen-ta') { log('bydel: ' + r); return 'dist ' + r }
+  return null;
+}
 async function callStep(s) {
   if (ST.callDay === s.day) return null;
   ST.callDay = s.day;
@@ -477,7 +495,7 @@ globalThis.mainAction = async () => {
   const s = await X(() => S ? { day: S.day, date: dayDate(S.day).toISOString().slice(0, 10), rank: S.rankIdx, money: S.money, vif: !!(S.vif && S.vif.own), hasBet: !!(S.ulk && S.ulk.bet), imp: !!S.imp, wk: !!S.wk } : null);
   if (s && !s.wk) {
     try {
-      const r = (await callStep(s)) || (await skapStep(s)) || (await facStep(s)) || (await bossStep(s)) || (await gangStep(s)) || (await spotsStep(s)) || (await vifGambleStep(s)) || (await lawyerStep(s)) || (await phoneStep(s)) || (await heliStep(s)) || (await vifBuy(s)) || (await vifBet(s)) || (await kasTakeStep(s)) || (await bankStep(s));
+      const r = (await distTakeStep(s)) || (await callStep(s)) || (await skapStep(s)) || (await facStep(s)) || (await bossStep(s)) || (await gangStep(s)) || (await spotsStep(s)) || (await vifGambleStep(s)) || (await lawyerStep(s)) || (await phoneStep(s)) || (await heliStep(s)) || (await vifBuy(s)) || (await vifBet(s)) || (await kasTakeStep(s)) || (await bankStep(s));
       if (r) return r;
     } catch (e) { log('ERR ' + String(e).slice(0, 120)); try { await closeAll() } catch (_) {} }
   }

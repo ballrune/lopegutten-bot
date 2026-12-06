@@ -57,7 +57,13 @@ globalThis.COAST = false; globalThis.LATE_TRADE = true; globalThis.TRIBUTE = fal
 let inImp = false;
 for (let k = 0; k < 20 && !inImp; k++) {
   const r = await page.evaluate(() => {
-    if (!$('#title').hidden) return 'wait';
+    if (!$('#title').hidden) {
+      const d = document.querySelector('#veil');
+      if (d && !d.hidden) { const b = [...document.querySelectorAll('#slip footer button')].filter(b => !b.disabled); const x = b.find(b => /FORTSETT|OK|SENERE|LUKK/i.test(b.innerText)) || b[0]; if (x) { x.click(); return 'dialog' } }
+      if (typeof impResume === 'function' && impSaved()) { impResume(); return 'imp' }
+      if (typeof resumeGame === 'function' && loadSave()) { resumeGame(); return 'save' }
+      return 'wait';
+    }
     if (typeof S !== 'undefined' && S && S.imp && !S.over) return 'in';
     if (impSaved()) { impResume(); return 'imp' }
     return 'noimp';

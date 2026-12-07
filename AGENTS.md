@@ -8,8 +8,13 @@ For AI-agenter som skal drifte eller endre botene. Les også [README.md](README.
 1. **Bare spillets egne knapper og dialoger.** Ikke skriv til `S` eller andre spillvariabler.
 2. **Aldri** klikk «Gi opp».
 3. **Aldri tyst** («📞 TYST»): vi er lojale hardbarka kriminelle som alle stoler på. Motta tyst/utpresning håndteres av reglene — vi ringer aldri politiet om andre.
-3. **Kasino, rulett, lotto og veddemål** bare der kortets eier uttrykkelig har sagt ja for akkurat den
-   kjøringen (i dag: Glenn-spesialspill, og rulett i speedrun og makt-forsøk).
+3. **Gambling/bestikkelser — risiko-basert regel (eieren godkjent 07.12.2026):**
+   - **Tillatt:** Vålerenga/Glenn spesialspill (fiks = positiv forventet verdi) · rulett-pumping i
+     Imperiet/makt-run med stor kasse (maks 5 mill per pump, bank mellom pumpene, aldri tap-jakt) ·
+     bestikkelser når kostnaden er mindre enn forventet tap (toller 115k, utpresning ved stor kasse,
+     Kappelem) · kasino-pumping på eget kasino (inntekt).
+   - **Fortsatt forbudt:** lotto (ren negativ forventet verdi), veddemål uten fiks (Ullevål tilfeldig),
+     gambling med liten kasse eller når tap kan ødelegge løpet, og aldri tyst (egen husregel).
 4. **Én bot per spillerkort.** Sjekk med `pgrep -af "<skript>.mj[s]"` før du starter noe. Viser spillet
    «TO SPILL, ÉN SPILLER», skal boten stoppe, ikke velge.
 5. **Ikke rør Imperiet-lagringer eller andres kort** uten å spørre eieren.

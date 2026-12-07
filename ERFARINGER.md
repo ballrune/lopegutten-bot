@@ -178,8 +178,11 @@ Hovedkvarteret → Slekta → Telefonen. Hver slektning kan ringes **én gang pe
 ## 7. Regler vi holder oss til
 - Botene klikker **bare spillets egne knapper**. De endrer aldri spilltilstanden direkte.
 - **Aldri «Gi opp».**
-- Kasino, rulett og veddemål brukes **bare** der eieren har sagt ja: Glenn-spesialspill, og rulett i
-  speedrun og makt-forsøk.
+- **Gambling-policy (07.12.2026, risiko-basert):** Glenn-spesialspill alltid (fiks = positiv forventet
+  verdi); rulett-pumping i Imperiet/makt-run med stor kasse (maks 5 mill per pump, bank mellom pumpene,
+  aldri tap-jakt); bestikkelser når kostnaden < forventet tap (toller 115k, utpresning ved stor kasse,
+  Kappelem); kasino-pumping på eget kasino. **Fortsett å unngå:** lotto, veddemål uten fiks, gambling
+  med liten kasse. Rulett i speedrun: historisk 97 % tap-rate — kun i makt-run med kasse som tåler tap.
 - **Gjengkortene skal aldri ta 1. plass** på noen liste. Bare Onkel-Akan-slekta skal det.
 - **Ikke rør andres kort eller Imperiet-lagringer** uten å spørre eieren.
 - **Kortkoder hører aldri hjemme i git, logger eller filer som deles.** Kjør gitleaks før hver push.

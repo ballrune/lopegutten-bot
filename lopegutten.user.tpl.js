@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.1.7
+// @version      2.2.0
 // @description  Ett panel med to faner. 👑 Onkel (handel, Ukens, Kristiansand): spiller kortet du er logget inn med (handel, bydeler med steder og selgere, produksjon, underbosser, Bergen, Tromsø, Imperiet). 🤝 Gjeng: tributt, dagens gatekamp, ukas gjengjobb, og alle kortene i private faner. 🏛 Ordfører: Imperiet til valget er avgjort. Bare spillets egne knapper.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -176,9 +176,8 @@ function pageMain(SRC) {
           <div class="row"><button class="main" data-go="onkel">▶ SPILL</button></div>
           <div class="row"><button data-go="lavt" title="Spillets egen «Ligg lavt» i 7 dager: søkelyset synker, men uka koster penger">🌙 Ligg lavt en uke</button></div>
           <div class="row"><button data-go="uke" title="Åpner Ukens-vinduet og trykker SPILL UKENS OSLO">📰 UKENS OSLO</button></div>
-          <div class="row"><button data-go="havna" title="Kjøp maks last i Havna (fergehendelen, Kristiansand)">⚓ HAVNA: maks last</button><button data-go="ktsvent" title="Vent én spilldag — fergelastene resettes hver dag">⏳ Vent en dag</button></div>
-          <div class="row"><button data-go="markens" title="Utfordr Bedehusgjengen på Markens gate (62 % med torpedoer)">👊 MARKENS: utfordre</button></div>
-          <div class="row"><button data-go="ktsfull" title="Fullfør hele Kristiansand: Havna → Markens → Dyreparken (3/3)">🌍 KRISTIANSAND: ett steg (3/3)</button></div>
+          <div class="row"><button data-go="bergen" title="Kjører Bergen-kapittelet automatisk (skip → jobber → showdown)">🌉 BERGEN</button><button data-go="nord" title="Kjører Tromsø-kapittelet automatisk (Havna/Storgata/Tromsdalen + Jølle) — krever Imperiet">❄️ TROMSØ</button></div>
+          <div class="row"><button data-go="kts" title="Fullfør Kristiansand automatisk: Havna → Markens → Dyreparken (3/3) — trykk ■ STOPP for å stanse">🌍 KRISTIANSAND: fullfør</button></div>
           <div class="hint">Ukens og Kristiansand (Havna/Markens) fungerer bare der du står. Rekordforsøk: rekord-akan.mjs.</div>
         </div>
         <div class="pane" data-t="gjeng">
@@ -217,17 +216,16 @@ function pageMain(SRC) {
     const inGame = () => !!(typeof S !== 'undefined' && S && !S.over && !$('#game').hidden);
     async function start(k) {
       if (mode) return log('Holder på allerede');
-      const m = k === 'onkel' || k === 'lavt' ? 'onkel' : 'gjeng';
+      const m = (k === 'onkel' || k === 'lavt' || k === 'bergen' || k === 'nord') ? 'onkel' : k === 'kts' ? 'kts' : 'gjeng';
       if (!inGame()) return log('Start eller fortsett et spill først.');
       if (m === 'gjeng' && S.wk) return log('Gjengoppgavene trenger et vanlig spill, ikke Ukens Oslo.');
       mode = m; ui.running = k; stopReq = false; draw();
       try {
         if (k === 'lavt') await layLowWeek();
         else if (k === 'uke') await uke();
-        else if (k === 'havna') await havna();
-        else if (k === 'ktsvent') await ktsvent();
-        else if (k === 'markens') await markens();
-        else if (k === 'ktsfull') await ktsfull();
+        else if (k === 'bergen') log('Bergen-kjeden kjører i hovedløkken (bydeler, jobber, showdown).');
+        else if (k === 'nord') log('Tromsø-kjeden kjører i hovedløkken (3 steder + Jølle).');
+        else if (k === 'kts') await ktsfull();
         else if (m === 'onkel') await onkel();
         else await gjeng(k);
       } catch (e) { log('feil: ' + String(e && e.message || e).slice(0, 80)) }
@@ -310,45 +308,52 @@ function pageMain(SRC) {
       if (tr) { tr.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); log('Kampen starter …') }
       else log('Fant ikke kamp-valget. Trykk SLÅSS selv.');
     }
-        // ---- 🌍 Kristiansand: ETT steg per trykk (ingen looper som kan fryse) ----
+        // ---- 🌍 Kristiansand: full kjede i panel-modus (stopp med ■ STOPP) ----
     async function ktsfull() {
       if (typeof ktsHere !== 'function') return log('Spillet er ikke lastet.');
-      if (!ktsHere()) return log('Du må stå i Kristiansand.');
-      const kS = ktsS();
-      if (kS.st >= 3) return log('Kristiansand 3/3 ferdig ✅');
-      // utsettelse etter tap: vent dager via spillets egen knapp
-      if (kS.st === 1 && S.day < (kS.roy?.cool || 0)) { try { ktsWaitDay() } catch (_) {} return log('Gjenkamp om ' + ((kS.roy?.cool || 0) - S.day) + ' dager — ventet én dag. Trykk igjen for å spole videre.'); }
-      const v = document.querySelector('#veil');
-      if (v && !v.hidden) {
-        const s = document.querySelector('#slip');
-        const txt = (s.querySelector('.body')?.innerText || '') + ' ' + (s.querySelector('h3')?.textContent || '');
-        const f = [...s.querySelectorAll('[data-f="1"]')].filter(b => b.offsetParent && !b.disabled)[0];
-        if (f) { f.click(); return log('Utfordrer … trykk igjen om noen sekunder.') }
-        if (/Knyttnevene|BEDEHU|GULLTANN/.test(txt.toUpperCase())) {
-          const torp = [...s.querySelectorAll('.fzc')].find(c => c.offsetParent && c.dataset.fz === 'torp');
-          if (torp && !torp.classList.contains('on')) { torp.click(); return log('Torpedoene valgt.') }
-          const tr = s.querySelector('.swp .swtrack') || s.querySelector('.swp');
-          if (tr) { tr.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); return log('Kampen starter …') }
+      if (!ktsHere()) return log('Du må stå i Kristiansand (vanlig spill).');
+      log('KTS: fullfører 3/3 — trykk ■ STOPP for å stanse.');
+      for (let k = 0; k < 400 && !stopReq; k++) {
+        const kS = ktsS();
+        if (kS.st >= 3) { log('Kristiansand 3/3 ferdig ✅'); return }
+        if (kS.st === 1 && S.day < (kS.roy?.cool || 0)) {
+          if (k % 10 === 0) log('Markens gjenkamp om ' + ((kS.roy?.cool || 0) - S.day) + ' dager — spoler spilldager …');
+          if (S.heat > 35) { try { layLow() } catch (_) {} } else { try { ktsWaitDay() } catch (_) {} }
+          await settle(6); continue;
         }
-        if (document.querySelector('#ktsBuy')) {
-          const mx = [...s.querySelectorAll('.body button.mx')].filter(b => b.offsetParent && !b.disabled);
-          mx.forEach(b => b.click());
-          const buy = document.querySelector('#ktsBuy');
-          if (buy && !buy.disabled) { buy.click(); return log('HAVNA: last kjøpt.') }
-          return log('Budene tomme — trykk ⏳ Vent en dag og så ⚓ igjen.');
+        const v = document.querySelector('#veil');
+        if (v && !v.hidden) {
+          const s = document.querySelector('#slip');
+          const txt = ((s.querySelector('.body')?.innerText || '') + ' ' + (s.querySelector('h3')?.textContent || '')).toUpperCase();
+          const f = [...s.querySelectorAll('[data-f="1"]')].filter(b => b.offsetParent && !b.disabled)[0];
+          if (f) { f.click(); await settle(10); continue }
+          if (/KNYTTNEVENE|BEDEHU|GULLTANN/.test(txt)) {
+            const torp = [...s.querySelectorAll('.fzc')].find(c => c.offsetParent && c.dataset.fz === 'torp');
+            if (torp && !torp.classList.contains('on')) { torp.click(); await settle(3); continue }
+            const tr = s.querySelector('.swp .swtrack') || s.querySelector('.swp');
+            if (tr) { tr.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await settle(12); continue }
+          }
+          if (document.querySelector('#ktsBuy')) {
+            const mx = [...s.querySelectorAll('.body button.mx')].filter(b => b.offsetParent && !b.disabled);
+            if (mx.length) { mx.forEach(b => b.click()); await settle(4); }
+            const buy = document.querySelector('#ktsBuy');
+            if (buy && !buy.disabled) { buy.click(); await settle(6); continue }
+            try { ktsWaitDay() } catch (_) {} await settle(4); continue;
+          }
+          const lev = [...s.querySelectorAll('[data-l="1"]')].filter(b => b.offsetParent && !b.disabled)[0];
+          if (lev) { lev.click(); await settle(6); continue }
+          const x = [...s.querySelectorAll('footer button')].filter(b => !b.disabled && b.offsetParent).find(b => /^(OK|VIDERE|NESTE|FORTSETT|SENERE|JEG ER KLAR|SLÅSS)$/i.test(b.innerText.trim()));
+          if (x) { x.click(); await settle(5); continue }
+          await settle(4); continue;
         }
-        const lev = [...s.querySelectorAll('[data-l="1"]')].filter(b => b.offsetParent && !b.disabled)[0];
-        if (lev) { lev.click(); return log('LEVER sprit til Gulltann.') }
-        const x = [...s.querySelectorAll('footer button')].filter(b => !b.disabled && b.offsetParent).find(b => /^(OK|VIDERE|NESTE|FORTSETT|SENERE|JEG ER KLAR|SLÅSS)$/i.test(b.innerText.trim()));
-        if (x) { x.click(); return log('Videre.') }
-        return log('Ingen handling her — trykk ⏳ Vent en dag eller naviger manuelt.');
+        if (S.heat > 35) { try { layLow() } catch (_) {} await settle(3); continue }
+        const st = document.querySelector('#ktsHere [data-kst].on') || document.querySelector('#ktsHere [data-kst]');
+        if (st) { st.click(); await settle(6); continue }
+        try { ktsWaitDay() } catch (_) {} await settle(4);
       }
-      const st = document.querySelector('#ktsHere [data-kst].on') || document.querySelector('#ktsHere [data-kst]');
-      if (st) { st.click(); return log('Åpner steg: ' + (st.innerText || '').trim().slice(0, 24) + ' — trykk igjen.') }
-      try { ktsWaitDay() } catch (_) {}
-      return log('Ventet én dag.');
+      log('KTS: tidsavgrenset.');
     }
-    // ---- 🤝 Gjeng:    // ---- 🤝 Gjeng: tributt, gatekamp, ukejobb ----
+    // ---- 🤝 Gjeng:    // ---- 🤝 Gjeng:    // ---- 🤝 Gjeng: tributt, gatekamp, ukejobb ----
     async function settle(max = 40) {
       for (let k = 0; k < max; k++) {
         const i = await info2(); if (!i) return true;

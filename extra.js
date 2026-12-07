@@ -7,7 +7,7 @@
 {
 const X = (fn, arg) => tab.evaluate(fn, arg);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const CFG = globalThis.EX_CFG = Object.assign({ minOdds: 20, vifBuyAt: 540e6, vifLastDay: 3560, bonusMin: 2e6, upMult: 3, cashKeep: 25e6, minStake: 1e6 }, globalThis.EX_CFG || {});
+const CFG = globalThis.EX_CFG = Object.assign({ minOdds: 20, vifBuyAt: 540e6, vifLastDay: 3560, bonusMin: 2e6, upMult: 3, cashKeep: 200e6, minStake: 1e6 }, globalThis.EX_CFG || {});
 globalThis.EXLOG = [];
 const log = s => { EXLOG.push(s); if (EXLOG.length > 300) EXLOG.shift(); if (globalThis.EX_SAY) EX_SAY('EX ' + s) };
 const ST = globalThis.EXST = { lastFac: -99, lastBoss: -99, lastBet: -99 };
@@ -452,6 +452,25 @@ async function distTakeStep(s) {
   if (r && r !== 'ingen-ta') { log('bydel: ' + r); return 'dist ' + r }
   return null;
 }
+// ---- Våpen-oppgradering: beste våpen til alle (AG-3/Jonny Gønn), selger billige ----
+async function weaponStep(s) {
+  if (s.rank < 4) return null;
+  const need = await X(() => { const p = (typeof people === 'function') ? people() : 28; const w = S.weapons || {}; return { p, ak: (w.ak|0), tg: (w.tg|0), cheap: ((w.kp|0)+(w.mag|0)+(w.sg1|0)+(w.sg2|0)) } });
+  if (need.ak + need.tg >= need.p && !need.cheap) return null;
+  await closeAll(); await X(() => { const b = document.querySelector('#aProt'); if (b) b.click() }); await sleep(1000);
+  await X(() => { const t = document.querySelector('#slip [data-tab="v"]'); if (t) t.click() }); await sleep(800);
+  for (const id of ['kp','mag','sg1','sg2']) { await X(id => { const b = document.querySelector(`#slip [data-wsell="${id}"]`); if (b && !b.disabled) b.click() }, id); await sleep(350) }
+  for (let i = 0; i < 40; i++) {
+    const w = await X(() => ({ p: (typeof people === 'function') ? people() : 28, ak: ((S.weapons?.ak)|0), tg: ((S.weapons?.tg)|0), m: Math.round(S.money) }));
+    if (w.ak + w.tg >= w.p) break;
+    const b = await X(() => { const t = document.querySelector('#slip [data-wbuy="tg"]'); if (t && !t.disabled && S.money >= 250000) { t.click(); return 'tg' } const a = document.querySelector('#slip [data-wbuy="ak"]'); if (a && !a.disabled && S.money >= 80000) { a.click(); return 'ak' } return null });
+    if (!b) break; await sleep(450);
+  }
+  await closeAll();
+  const fin = await X(() => S.weapons ? { ak: (S.weapons.ak|0), tg: (S.weapons.tg|0) } : null);
+  log('våpen oppgradert: ' + JSON.stringify(fin));
+  return 'weapons';
+}
 async function callStep(s) {
   if (ST.callDay === s.day) return null;
   ST.callDay = s.day;
@@ -495,7 +514,7 @@ globalThis.mainAction = async () => {
   const s = await X(() => S ? { day: S.day, date: dayDate(S.day).toISOString().slice(0, 10), rank: S.rankIdx, money: S.money, vif: !!(S.vif && S.vif.own), hasBet: !!(S.ulk && S.ulk.bet), imp: !!S.imp, wk: !!S.wk } : null);
   if (s && !s.wk) {
     try {
-      const r = (await distTakeStep(s)) || (await callStep(s)) || (await skapStep(s)) || (await facStep(s)) || (await bossStep(s)) || (await gangStep(s)) || (await spotsStep(s)) || (await vifGambleStep(s)) || (await lawyerStep(s)) || (await phoneStep(s)) || (await heliStep(s)) || (await vifBuy(s)) || (await vifBet(s)) || (await kasTakeStep(s)) || (await bankStep(s));
+      const r = (await weaponStep(s)) || (await distTakeStep(s)) || (await callStep(s)) || (await skapStep(s)) || (await facStep(s)) || (await bossStep(s)) || (await gangStep(s)) || (await spotsStep(s)) || (await vifGambleStep(s)) || (await lawyerStep(s)) || (await phoneStep(s)) || (await heliStep(s)) || (await vifBuy(s)) || (await vifBet(s)) || (await kasTakeStep(s)) || (await bankStep(s));
       if (r) return r;
     } catch (e) { log('ERR ' + String(e).slice(0, 120)); try { await closeAll() } catch (_) {} }
   }

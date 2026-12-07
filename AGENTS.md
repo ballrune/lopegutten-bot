@@ -7,6 +7,7 @@ For AI-agenter som skal drifte eller endre botene. Les også [README.md](README.
 
 1. **Bare spillets egne knapper og dialoger.** Ikke skriv til `S` eller andre spillvariabler.
 2. **Aldri** klikk «Gi opp».
+3. **Aldri tyst** («📞 TYST»): vi er lojale hardbarka kriminelle som alle stoler på. Motta tyst/utpresning håndteres av reglene — vi ringer aldri politiet om andre.
 3. **Kasino, rulett, lotto og veddemål** bare der kortets eier uttrykkelig har sagt ja for akkurat den
    kjøringen (i dag: Glenn-spesialspill, og rulett i speedrun og makt-forsøk).
 4. **Én bot per spillerkort.** Sjekk med `pgrep -af "<skript>.mj[s]"` før du starter noe. Viser spillet

@@ -67,6 +67,16 @@ async function buyAg3() {
 }
 
 let rnLast = '';
+async function legacyPick() {
+  const r = await X(() => { const s = document.querySelector('#slip'); if (!s || !s.classList.contains('legslip')) return null;
+    const b = [...s.querySelectorAll('[data-leg]')].filter(b => b.offsetParent)[0];
+    if (!b) return null;
+    const law = s.querySelector('[data-leg="lawyer"]');
+    const pick = law || b;
+    pick.click(); return (law ? 'advokat' : (pick.innerText || '').trim().slice(0, 30)) });
+  if (r) { say('arv: valgte ' + r); return 'legacy ' + r }
+  return null;
+}
 async function rnDialog(inf) {
   { const k = inf.title + '|' + inf.btns.map(b => b.t).join(','); if (k !== rnLast) { rnLast = k; say('ran-dialog: ' + inf.title.slice(0, 60) + ' [' + inf.btns.map(b => b.t + (b.dis ? '(av)' : '')).join(' / ').slice(0, 120) + ']') } }
   const v = await X(() => { const s = document.querySelector('#slip'); if (!s) return null; const C = S && S.rn && S.rn.cur;
@@ -300,6 +310,7 @@ async function skDialog(inf) {
 const _h = globalThis.handle;
 globalThis.handle = async inf => {
   try {
+    if (/legslip/.test(inf.cls)) { const r = await legacyPick(); if (r) return r }
     if (/rnslip/.test(inf.cls)) { const r = await rnDialog(inf); if (r) return r }
     if (/bg2slip/.test(inf.cls)) { const r = await bgDialog(inf); if (r) return r }
     if (/otslip/.test(inf.cls)) { const r = await otDialog(inf); if (r) return r }

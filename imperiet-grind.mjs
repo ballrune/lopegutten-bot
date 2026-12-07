@@ -50,7 +50,11 @@ globalThis.print = (...a) => say(...a);
 globalThis.tab = tab;
 globalThis.EX_SAY = s => say('EX', s);
 for (const f of ['bot.js', 'bergen.js', 'tromso.js', 'extra.js']) (0, eval)(readFileSync(join(ROOT, f), 'utf8'));
-globalThis.EX_CFG.deposit = 'afterVif'; globalThis.EX_CFG.vifLastDay = 1e9; globalThis.EX_CFG.olPath = 'money';
+// speedrun.js kun for ruletten (srGamble): handels-overrides settes tilbake med én gang
+{ const keep = {}; for (const k of ['buyDialogAct', 'handle', 'mainAction', 'muleAct', 'route', 'sellAct']) keep[k] = globalThis[k];
+  (0, eval)(readFileSync(join(ROOT, 'speedrun.js'), 'utf8'));
+  globalThis.BOT_SR_GAMBLE = globalThis.srGamble; Object.assign(globalThis, keep) }
+globalThis.EX_CFG.deposit = 'afterVif'; globalThis.EX_CFG.pump = true; globalThis.EX_CFG.vifLastDay = 1e9; globalThis.EX_CFG.olPath = 'money';
 globalThis.COAST = false; globalThis.LATE_TRADE = true; globalThis.TRIBUTE = false; globalThis.BG_IMP = true; globalThis.TR = true;
 
 // inn i Imperiet-spillet
@@ -80,13 +84,32 @@ const fame = () => page.evaluate(async () => { try { const t = await fameTop(tru
 say('FAME VED START', await fame());
 
 const t0 = Date.now(), stopAt = t0 + minutes * 60000;
+async function reattach() {
+  try { const old = page; page = await browser.newPage(); try { await old.close() } catch (_) {} } catch (_) { page = await browser.newPage() }
+  page.setDefaultTimeout(60000);
+  await page.goto('https://lopegutten.com/', { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.waitForFunction(() => typeof restoreDialog === 'function' && typeof store !== 'undefined', { timeout: 120000 });
+  await sleep(2500);
+  for (let k = 0; k < 12; k++) {
+    const r = await page.evaluate(() => {
+      if (typeof S !== 'undefined' && S && S.imp && !S.over && document.querySelector('#title').hidden) return 'in';
+      const d = document.querySelector('#veil');
+      if (d && !d.hidden) { const b = [...document.querySelectorAll('#slip footer button')].filter(b => !b.disabled); const x = b.find(b => /FORTSETT|OK|SENERE|LUKK/i.test(b.innerText)) || b[0]; if (x) { x.click(); return 'dialog' } }
+      if (typeof impResume === 'function' && impSaved()) { impResume(); return 'imp' }
+      return null;
+    });
+    if (r === 'in') return true;
+    await sleep(1800);
+  }
+  return false;
+}
 while (Date.now() < stopAt) {
   if (existsSync(STOPF)) { say('STOP-fil'); break }
   const conf = await page.evaluate(() => { const v = document.querySelector('#veil'); return !!(v && !v.hidden && /TO SPILL|TWO GAMES/i.test(document.querySelector('#slip')?.innerText || '')) });
   if (conf) { say('CONFLICT – stopper'); break }
   const r = await globalThis.run(300, null).catch(e => ({ stop: 'err', msg: String(e).slice(0, 100) }));
-  await page.evaluate(async () => { try { if (S && !S.over) { saveGame(); await skyPush('saveI') } } catch (e) {} });
-  const s = await page.evaluate(() => ({ day: S.day, date: dayDate(S.day).toISOString().slice(0, 10), rank: S.rankIdx, money: Math.round(S.money), swiss: S.swiss ? Math.round(S.swiss.bal || 0) : 0, heat: Math.round(S.heat || 0), makt: Math.round(makt()), bet: S.ulk && S.ulk.bet ? S.ulk.bet : null, dist: Object.keys(S.dist || {}).length, slag: slag() }));
+  try { await page.evaluate(async () => { try { if (S && !S.over) { saveGame(); await skyPush('saveI') } } catch (e) {} }) } catch (e) { say('ramme-feil: ' + String(e.message || e).slice(0, 60) + ' — re-attach'); if (!(await reattach())) break; continue; }
+  let s; try { s = await page.evaluate(() => ({ day: S.day, date: dayDate(S.day).toISOString().slice(0, 10), rank: S.rankIdx, money: Math.round(S.money) })) } catch (e) { say('ramme-feil lesing — re-attach'); if (!(await reattach())) break; continue }
   say('TICK', { why: r.stop, min: Math.round((Date.now() - t0) / 60000), ...s, fame: await fame() });
   if (r.stop === 'decide' || r.stop === 'stuck') { say('DECIDE', r.inf && r.inf.title); const h = await globalThis.handle(r.inf).catch(() => null); if (!h) { await globalThis.closeAll(); await sleep(60000) } }
 }

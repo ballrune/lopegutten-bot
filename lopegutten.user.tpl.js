@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.2.4
+// @version      2.2.5
 // @description  Ett panel med to faner. 👑 Onkel (handel, Ukens, Kristiansand): spiller kortet du er logget inn med (handel, bydeler med steder og selgere, produksjon, underbosser, Bergen, Tromsø, Imperiet). 🤝 Gjeng: tributt, dagens gatekamp, ukas gjengjobb, og alle kortene i private faner. 🏛 Ordfører: Imperiet til valget er avgjort. Bare spillets egne knapper.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -385,17 +385,19 @@ function pageMain(SRC) {
       if (S.wk) return log('Avslutt Ukens Oslo først.');
       const ID = 'd95a2e719107', GOAL = 36e9;
       log('PUMP STATSKASSA: gjest = dette kortet (' + (store.get('player','') || '?') + ')');
+      const startM = Math.max(5e6, Math.round(S.money)); const floor = Math.round(startM * 0.5);
       let spins = 0, gday = parseInt(localStorage.getItem('lgPump.gday') || '0', 10) + 1;
+      log('Pumpe-bankroll: kr ' + fmt(startM) + ' — spiller til ' + fmt(floor) + ' (50 %).');
       while (!stopReq) {
-        if ((S.money | 0) < 5e6) return log('Kassen under 5 mill — pumpe stopper. Fyll på gjestekortet.');
+        if ((S.money | 0) <= floor) return log('Bankroll brukt ned til 50 % (' + fmt(floor) + ') — pump fullført.');
         gday++; localStorage.setItem('lgPump.gday', String(gday));
         const gid = S.gid || (S.gid = hsRand());
         let e = null;
         for (let i = 0; i < 8; i++) { e = await kasPost('enter', { id: ID, gid, gday: (S.day|0) + gday }); if (e && e.ok) break; if (e && e.err !== 'net') break; await sleep(4000) }
         if (!e || !e.ok) { const err = (e && e.err) || 'net'; return log('Enter-feil: ' + err + (err === 'closed' ? ' — STATSKASSA er stengt: åpne den på eierkortet.' : '')) }
         let allow = e.allow;
-        while (allow > 0 && !stopReq) {
-          if ((S.money | 0) < 5e6) return log('Kassen under 5 mill — stopper.');
+        while (allow > 0 && !stopReq && (S.money | 0) > floor) {
+          if ((S.money | 0) <= floor) break;
           const bet = Math.max(1e5, Math.min(5e6, allow, S.money / 10));
           let r = null;
           for (let i = 0; i < 6; i++) { r = await kasPost('play', { tok: e.tok, game: 'rou', bets: [{ c: spins % 2 ? 'red' : 'black', a: bet }] }); if (r && r.ok) break; if (r && r.err !== 'net') break; await sleep(3000) }

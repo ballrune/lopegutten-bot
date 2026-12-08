@@ -25,7 +25,17 @@ const status = () => JSON.stringify({
   spion: isRunning('scout-u50'),
 }, null, 1);
 
-const routes = { '/status': () => status(), '/start-imperie': startImp, '/stop-imperie': stopImp, '/start-kupp': startKupp, '/stop-kupp': stopKupp, '/start-plan': startPlan, '/stop-plan': stopPlan };
+let autoChain = false;
+const routes = {
+  '/status': () => status(),
+  '/start-imperie': () => { if (isRunning('ach-run.mjs')) { autoChain = true; return 'KUPPKONGEN kjører — Imperiet-grinden starter automatisk når den er ferdig' } return startImp() },
+  '/stop-imperie': stopImp,
+  '/start-kupp': () => { if (isRunning('imperiet-grind.mjs')) return 'IMPERIE-GRINDEN kjører — stann den først (konflikt på kortet)'; return startKupp() },
+  '/stop-kupp': stopKupp,
+  '/start-plan': startPlan, '/stop-plan': stopPlan,
+};
+// vakt: auto-kjede Kuppkongen -> Imperie-grind
+setInterval(() => { try { if (autoChain && !isRunning('ach-run.mjs') && !isRunning('imperiet-grind.mjs')) { autoChain = false; startImp() } } catch (_) {} }, 60000);
 
 http.createServer((req, res) => {
   const p = (req.url || '/').split('?')[0];

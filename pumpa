@@ -1,0 +1,3 @@
+dev-browser -b guest1 --headless -t 60 
+dev-browser -b guest1 --headless -t 60 run /home/rune/lopegutten/pump-start.js
+dev-browser -b guest1 --headless -t 60 run /home/rune/lopegutten/pump-poll.js

@@ -77,6 +77,19 @@ async function legacyPick() {
   if (r) { say('arv: valgte ' + r); return 'legacy ' + r }
   return null;
 }
+let ENDGAME = false;
+async function endgameStep(inf) {
+  if (typeof S === 'undefined' || !S || S.day < 3650 || S.over) { ENDGAME = false; return null }
+  if (!ENDGAME) { ENDGAME = true; say('ENDGAME: ' + inf.title.slice(0, 50)) }
+  const c = await X(() => { const s = document.querySelector('#slip'); if (!s) return null;
+    const btns = [...s.querySelectorAll('footer button,.body button')].filter(b => b.offsetParent && !b.disabled);
+    const x = btns.find(b => /^(OK|VIDERE|NESTE|FORTSETT|SENERE|JEG ER KLAR|VENT PÅ MIDNATT|SLÅSS|GÅ TIL ANGREP)$/i.test(b.innerText.trim())) || btns.find(b => b.classList.contains('primary')) || btns[btns.length - 1];
+    if (x) { x.click(); return x.innerText.trim().slice(0, 30) }
+    const inp = s.querySelector('input:not([disabled])'); if (inp && !inp.value) { inp.value = 'Kuppkongen'; inp.dispatchEvent(new Event('input', { bubbles: true })); return 'navn satt' }
+    return 'ingen knapp' });
+  if (c && c !== 'ingen knapp') { say('endgame: ' + c); return 'endgame ' + c }
+  return null;
+}
 async function rnDialog(inf) {
   { const k = inf.title + '|' + inf.btns.map(b => b.t).join(','); if (k !== rnLast) { rnLast = k; say('ran-dialog: ' + inf.title.slice(0, 60) + ' [' + inf.btns.map(b => b.t + (b.dis ? '(av)' : '')).join(' / ').slice(0, 120) + ']') } }
   const v = await X(() => { const s = document.querySelector('#slip'); if (!s) return null; const C = S && S.rn && S.rn.cur;
@@ -310,6 +323,7 @@ async function skDialog(inf) {
 const _h = globalThis.handle;
 globalThis.handle = async inf => {
   try {
+    const eg = await endgameStep(inf); if (eg) return eg
     if (/legslip/.test(inf.cls)) { const r = await legacyPick(); if (r) return r }
     if (/rnslip/.test(inf.cls)) { const r = await rnDialog(inf); if (r) return r }
     if (/bg2slip/.test(inf.cls)) { const r = await bgDialog(inf); if (r) return r }

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.2.0
+// @version      2.2.1
 // @description  Ett panel med to faner. 👑 Onkel (handel, Ukens, Kristiansand): spiller kortet du er logget inn med (handel, bydeler med steder og selgere, produksjon, underbosser, Bergen, Tromsø, Imperiet). 🤝 Gjeng: tributt, dagens gatekamp, ukas gjengjobb, og alle kortene i private faner. 🏛 Ordfører: Imperiet til valget er avgjort. Bare spillets egne knapper.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -9,6 +9,8 @@
 // @grant        GM_openInTab
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @connect      127.0.0.1
+// @grant        GM_xmlhttpRequest
 // @run-at       document-start
 // ==/UserScript==
 // Bygget av build-userscript.mjs fra bot.js, bergen.js, tromso.js, extra.js, ordforer.js og denne malen.
@@ -178,7 +180,10 @@ function pageMain(SRC) {
           <div class="row"><button data-go="uke" title="Åpner Ukens-vinduet og trykker SPILL UKENS OSLO">📰 UKENS OSLO</button></div>
           <div class="row"><button data-go="bergen" title="Kjører Bergen-kapittelet automatisk (skip → jobber → showdown)">🌉 BERGEN</button><button data-go="nord" title="Kjører Tromsø-kapittelet automatisk (Havna/Storgata/Tromsdalen + Jølle) — krever Imperiet">❄️ TROMSØ</button></div>
           <div class="row"><button data-go="kts" title="Fullfør Kristiansand automatisk: Havna → Markens → Dyreparken (3/3) — trykk ■ STOPP for å stanse">🌍 KRISTIANSAND: fullfør</button></div>
-          <div class="hint">Ukens og Kristiansand (Havna/Markens) fungerer bare der du står. Rekordforsøk: rekord-akan.mjs.</div>
+          <div class="row"><button class="impS">▶ IMPERIE-GRIND</button><button class="impX">■ STANSP</button><button class="kupS">▶ KUPPKONGEN</button><button class="kupX">■ STANSP</button></div>
+          <div class="row"><button class="plS">▶ PLAN-TVEITA</button><button class="plX">■ STANSP</button><button class="impRefresh">⟳ status</button></div>
+          <div class="impst"></div>
+          <div class="hint">Bakgrunns-jobber på Onkel-Akan-kortet (lokal styrbryter). Ukens og Kristiansand fungerer bare der du står. Rekordforsøk: rekord-akan.mjs.</div>
         </div>
         <div class="pane" data-t="gjeng">
           <div class="row"><button class="main" data-go="alt">⭐ Alt</button></div>
@@ -196,6 +201,12 @@ function pageMain(SRC) {
       box.querySelectorAll('.tb').forEach(b => b.onclick = () => { ui.tab = b.dataset.t; saveUi(); draw() });
       box.querySelectorAll('[data-go]').forEach(b => b.onclick = () => start(b.dataset.go));
       q('.stop').onclick = () => { if (!mode) return; stopReq = true; log('stopper etter dette steget …') };
+      const wire = (sel, p) => { const b = q(sel); if (b) b.onclick = () => impCmd(p) };
+      wire('.impS', '/start-imperie'); wire('.impX', '/stop-imperie');
+      wire('.kupS', '/start-kupp'); wire('.kupX', '/stop-kupp');
+      wire('.plS', '/start-plan'); wire('.plX', '/stop-plan');
+      const rb = q('.impRefresh'); if (rb) rb.onclick = impStatus;
+      setInterval(impStatus, 30000); impStatus();
       { const f = q('.mal'); f.value = ui.fight; f.onchange = () => { ui.fight = f.value.trim(); saveUi(); log('Kampmål: ' + (ui.fight || 'beste odds')) } }
       cardsUi();
       q('.mn').onclick = e => { e.stopPropagation(); setMin(!ui.min) };
@@ -308,7 +319,18 @@ function pageMain(SRC) {
       if (tr) { tr.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); log('Kampen starter …') }
       else log('Fant ikke kamp-valget. Trykk SLÅSS selv.');
     }
-        // ---- 🌍 Kristiansand: full kjede i panel-modus (stopp med ■ STOPP) ----
+        // ---- Bakgrunns-jobber: lokal styrbryter (kontroll-demonen på 127.0.0.1:7788) ----
+    const impCmd = p => new Promise(res => {
+      if (typeof GM_xmlhttpRequest !== 'function') { log('GM_xmlhttpRequest mangler'); return res() }
+      GM_xmlhttpRequest({ method: 'GET', url: 'http://127.0.0.1:7788' + p, timeout: 8000,
+        onload: r => { try { const j = JSON.parse(r.responseText); log((j.msg || '').replace(/\n/g, ' ').slice(0, 90)); } catch (_) { log('svar: ' + r.responseText.slice(0, 90)) } res() },
+        onerror: () => { log('Kontroll-demon svarer ikke (127.0.0.1:7788).'); res() } });
+    });
+    const impStatus = async () => { const el = document.querySelector('.impst'); if (!el) return;
+      const j = await new Promise(res => { try { GM_xmlhttpRequest({ method: 'GET', url: 'http://127.0.0.1:7788/status', timeout: 8000, onload: r => { try { res(JSON.parse(r.responseText)) } catch (_) { res({}) } }, onerror: () => res({}) }) } catch (_) { res({}) } });
+      el.textContent = 'imperie: ' + (j.imperie ? 'KJØRER' : 'stoppet') + ' · kuppkongen: ' + (j.kuppkongen ? 'KJØRER' : 'stoppet') + ' · plan-tveita: ' + (j.plan ? 'KJØRER' : 'stoppet');
+    };
+    // ---- 🌍 Kristiansand: full kjede i panel-modus (stopp med ■ STOPP) ----
     async function ktsfull() {
       if (typeof ktsHere !== 'function') return log('Spillet er ikke lastet.');
       if (!ktsHere()) return log('Du må stå i Kristiansand (vanlig spill).');

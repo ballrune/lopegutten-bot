@@ -5,6 +5,14 @@ våre. Der noe er usikkert, står det.
 
 ---
 
+ ## FORORD ##
+ ---------- Tjent: fortjenesten du lager som Gudfar ----------
+   Formuen din (penger − gjeld + Sveits + varene på lager regnet til innkjøpspris) måles mot der du startet.
+   Det du bruker på villa, M113, våpen, advokat, bøter, mannskap, produksjon og bydeler legges tilbake, så det
+   ikke straffer deg. Kjøper du varer, er det nøytralt. Selger du med fortjeneste, går tallet opp.
+   Spill på Ullevål og andres kasinoer teller ikke (verken gevinst eller tap). Lån er nøytrale.
+   Tallet går bare opp: en dårlig uke tar ikke fra deg det du har tjent. 
+
 ## 1. Hva gir makt (Norgeslista)
 
 | Del | Regel | Maks |
@@ -50,7 +58,9 @@ Gudfar), og bruk resten av tiden på å tjene penger. Hver tidobling av formuen 
 - **Hovedkvarteret → Utstyr:**
   - **Mobiltelefon:** −40 % risiko for sivilpoliti og −15 % tollrisiko. Bytt SIM-kort når det blir avlyttet.
   - **Politiradio.**
+  - **Jonny Gønn:** 
   - **Helikopter:** +40 slagkraft og 50 % sjanse til å fly unna en storaksjon.
+  - **M113 fra Haslemoen:** Bydelene betaler 15 % mer
 - **Advokat:** Tor Engen Straff (kr 1 mill).
 - **Sveitsisk bank:** sett inn først etter at Vålerenga er kjøpt.
 

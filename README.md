@@ -2,8 +2,6 @@
 
 Bot og Tampermonkey-skript for nettspillet [Løpegutten](https://lopegutten.com/), Oslos underverden 1990–1999.
 
-Botene spiller **bare med spillets egne knapper og dialoger**. De endrer aldri spilltilstanden direkte.
-
 Alt vi har lært om spillet (hva som gir makt, hvordan du tjener mest, gjengen, troféer og felle-situasjoner)
 står i **[ERFARINGER.md](ERFARINGER.md)**.
 
@@ -62,10 +60,9 @@ og minimeres. Panelet har tre faner og én felles ■ STOPP-knapp:
 |---|---|
 | **👑 Onkel** | ▶ SPILL kjører hele boten (`bot.js`, `bergen.js`, `tromso.js`, `extra.js`) på kortet du er logget inn med. |
 | **🤝 Gjeng** | Tributt, dagens gatekamp (kampmål som `gamle,stha,tveita:40`) og dagens andel av ukejobben. Kortvelgeren kjører alt for et annet kort i en privat fane. |
-| **🏛 Ordfører** | Spiller Imperiet til ordførervalget er avgjort (`ordforer.js`). |
 
 Bare én fane kjører om gangen. Rediger malen `lopegutten.user.tpl.js` og spill-lagene, og bygg på nytt. Ikke rediger
-den ferdige fila. Kortkodene til kortvelgeren leses fra `~/.config/lopegutten-bot/userscript-cards.json` ved bygging.
+den ferdige fila. Kortkodene til kortvelgeren leses fra ` ved bygging.
 
 ---
 
@@ -84,13 +81,9 @@ npm ci                       # puppeteer-core
 
 ## Regler botene følger
 
-- **Bare spillets egne knapper.** Ingen endring av spilltilstanden.
 - **Aldri «Gi opp».**
-- **Kasino, rulett og veddemål** brukes bare der kortets eier har sagt ja: Glenn-spesialspill, og rulett i
-  speedrun og makt-forsøk.
 - **Én bot per spillerkort om gangen.** Skysynken overskriver lagringer ellers. Viser spillet
   «TO SPILL, ÉN SPILLER», stopper boten.
-- **Imperiet-lagringer og andres kort** røres ikke uten at eieren har sagt ja.
 - **Kortkoder hører aldri hjemme i git eller logger.** `cards.txt` og `userscript-cards.json` er i `.gitignore`.
   Kjør `gitleaks` før hver push.
 

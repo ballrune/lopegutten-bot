@@ -438,8 +438,10 @@ async function skapDialog(inf) {
 // ---- Bydel-taker (★4): ta manglende bydeler i gata, bare ved god sjanse ----
 async function distTakeStep(s) {
   if (s.rank < 5) return null;
+  if ((ST.distDay ?? -9) === s.day) return null;
   const n = await X(() => (S && S.dist) ? Object.keys(S.dist).length : 0);
   if (n >= 6) return null;
+  ST.distDay = s.day;
   await openRoom('gata', 'street');
   const r = await X(() => { const s = document.querySelector('#slip'); if (!s) return null;
     const btns = [...s.querySelectorAll('[data-take]')].filter(b => b.offsetParent && !b.disabled);
@@ -465,15 +467,18 @@ async function distTakeStep(s) {
 // ---- Våpen-oppgradering: beste våpen til alle (AG-3/Jonny Gønn), selger billige ----
 async function weaponStep(s) {
   if (s.rank < 4) return null;
+  if ((ST.weaponDay ?? -9) === s.day) return null; // maks ett våpen-forsøk per spilldag (ingen loop)
   const need = await X(() => { const p = (typeof people === 'function') ? people() : 28; const w = S.weapons || {}; return { p, ak: (w.ak|0), tg: (w.tg|0), cheap: ((w.kp|0)+(w.mag|0)+(w.sg1|0)+(w.sg2|0)) } });
   if (need.ak + need.tg >= need.p && !need.cheap) return null;
   await closeAll(); await X(() => { const b = document.querySelector('#aProt'); if (b) b.click() }); await sleep(1000);
   await X(() => { const t = document.querySelector('#slip [data-tab="v"]'); if (t) t.click() }); await sleep(800);
   for (const id of ['kp','mag','sg1','sg2']) { await X(id => { const b = document.querySelector(`#slip [data-wsell="${id}"]`); if (b && !b.disabled) b.click() }, id); await sleep(350) }
+  ST.weaponDay = s.day;
   for (let i = 0; i < 40; i++) {
     const w = await X(() => ({ p: (typeof people === 'function') ? people() : 28, ak: ((S.weapons?.ak)|0), tg: ((S.weapons?.tg)|0), m: Math.round(S.money) }));
     if (w.ak + w.tg >= w.p) break;
-    const b = await X(() => { const t = document.querySelector('#slip [data-wbuy="tg"]'); if (t && !t.disabled && S.money >= 250000) { t.click(); return 'tg' } const a = document.querySelector('#slip [data-wbuy="ak"]'); if (a && !a.disabled && S.money >= 80000) { a.click(); return 'ak' } return null });
+    const b = await X(() => { const t = document.querySelector('#slip [data-wbuy="tg"]'); if (t && !t.disabled && S.money >= 250000) { t.click(); return 'tg' } const a = document.querySelector('#slip [data-wbuy="ak"]'); if (a && !a.disabled && S.money >= 80000) { a.click(); return 'ak' } return 'disabled' });
+    if (b === 'disabled') { log('våpen: kjøpeknappene er stengt (kap/pris) — nytt forsøk neste spilldag'); break }
     if (!b) break; await sleep(450);
   }
   await closeAll();

@@ -448,6 +448,16 @@ async function distTakeStep(s) {
     if (odds < 55) return 'lav(' + odds + '%)';
     btns[0].click(); return 'tar ' + (btns[0].dataset.take || '?') + ' @' + odds + '%';
   });
+  // kamp-modalen etter take: velg torpedoer og sveip (ellers looper «Du og musklene»)
+  for (let i = 0; i < 10; i++) {
+    const fh = await X(() => { const s = document.querySelector('#slip'); if (!s) return null;
+      const t = s.querySelector('.fzc[data-fz="torp"]'); if (t && !t.classList.contains('on')) { t.click(); return 'torp' }
+      const tr = s.querySelector('.swp .swtrack') || s.querySelector('.swp');
+      if (tr && s.querySelector('.fzc.on')) { tr.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); return 'sveip' }
+      const nxt = s.querySelector('#fNext'); if (nxt && !nxt.disabled) { nxt.click(); return 'ferdig' }
+      return null });
+    if (!fh) break; await sleep(1400);
+  }
   await closeAll();
   if (r && r !== 'ingen-ta') { log('bydel: ' + r); return 'dist ' + r }
   return null;

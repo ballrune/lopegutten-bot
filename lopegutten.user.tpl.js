@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.2.1
+// @version      2.2.2
 // @description  Ett panel med to faner. 👑 Onkel (handel, Ukens, Kristiansand): spiller kortet du er logget inn med (handel, bydeler med steder og selgere, produksjon, underbosser, Bergen, Tromsø, Imperiet). 🤝 Gjeng: tributt, dagens gatekamp, ukas gjengjobb, og alle kortene i private faner. 🏛 Ordfører: Imperiet til valget er avgjort. Bare spillets egne knapper.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg

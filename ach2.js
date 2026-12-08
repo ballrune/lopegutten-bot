@@ -81,6 +81,14 @@ let ENDGAME = false;
 async function endgameStep(inf) {
   if (typeof S === 'undefined' || !S || S.day < 3650 || S.over) { ENDGAME = false; return null }
   if (!ENDGAME) { ENDGAME = true; say('ENDGAME: ' + inf.title.slice(0, 50)) }
+  // broke-ved-3652: avbryt reisemodal, ring slekta (callStep betaler 300k+ ved broke)
+  if (S.money < 30000) {
+    await X(() => { const b = [...document.querySelectorAll('#slip footer button')].filter(b => !b.disabled && /avbryt|lukk|sener/i.test(b.innerText)); if (b[0]) b[0].click() });
+    await sleep(800);
+    const call = await X(() => { const b = document.querySelector('#aCall') || document.querySelector('#aGjeng'); if (b) { b.click(); return 1 } return 0 });
+    if (call) { await sleep(2500); await closeAll(); }
+    return 'endgame: hentet slekt-finansiering';
+  }
   const c = await X(() => { const s = document.querySelector('#slip'); if (!s) return null;
     const btns = [...s.querySelectorAll('footer button,.body button')].filter(b => b.offsetParent && !b.disabled);
     const x = btns.find(b => /^(OK|VIDERE|NESTE|FORTSETT|SENERE|JEG ER KLAR|VENT PÅ MIDNATT|SLÅSS|GÅ TIL ANGREP)$/i.test(b.innerText.trim())) || btns.find(b => b.classList.contains('primary')) || btns[btns.length - 1];

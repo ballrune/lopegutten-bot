@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lopegutten
 // @namespace    https://lopegutten.com/
-// @version      2.2.3
+// @version      2.2.4
 // @description  Ett panel med to faner. 👑 Onkel (handel, Ukens, Kristiansand): spiller kortet du er logget inn med (handel, bydeler med steder og selgere, produksjon, underbosser, Bergen, Tromsø, Imperiet). 🤝 Gjeng: tributt, dagens gatekamp, ukas gjengjobb, og alle kortene i private faner. 🏛 Ordfører: Imperiet til valget er avgjort. Bare spillets egne knapper.
 // @author       runeball
 // @icon         https://lopegutten.com/favicon.svg
@@ -180,6 +180,7 @@ function pageMain(SRC) {
           <div class="row"><button data-go="uke" title="Åpner Ukens-vinduet og trykker SPILL UKENS OSLO">📰 UKENS OSLO</button></div>
           <div class="row"><button data-go="bergen" title="Kjører Bergen-kapittelet automatisk (skip → jobber → showdown)">🌉 BERGEN</button><button data-go="nord" title="Kjører Tromsø-kapittelet automatisk (Havna/Storgata/Tromsdalen + Jølle) — krever Imperiet">❄️ TROMSØ</button></div>
           <div class="row"><button data-go="kts" title="Fullfør Kristiansand automatisk: Havna → Markens → Dyreparken (3/3) — trykk ■ STOPP for å stanse">🌍 KRISTIANSAND: fullfør</button></div>
+          <div class="row"><button data-go="pump" title="Gjesten pumper STATSKASSA (Onkel-Akans kasino): 5 mill rød/sort per spinn, ubegrensede besøk via gday — stopper når turn ≥ 36 mrd eller ■ STOPP">🎰 PUMP STATSKASSA</button></div>
           <div class="row"><button class="impS">▶ IMPERIE-GRIND</button><button class="impX">■ STANSP</button><button class="kupS">▶ KUPPKONGEN</button><button class="kupX">■ STANSP</button></div>
           <div class="row"><button class="plS">▶ PLAN-TVEITA</button><button class="plX">■ STANSP</button><button class="impRefresh">⟳ status</button></div>
           <div class="impst"></div>
@@ -227,7 +228,7 @@ function pageMain(SRC) {
     const inGame = () => !!(typeof S !== 'undefined' && S && !S.over && !$('#game').hidden);
     async function start(k) {
       if (mode) return log('Holder på allerede');
-      const m = (k === 'onkel' || k === 'lavt' || k === 'bergen' || k === 'nord') ? 'onkel' : k === 'kts' ? 'kts' : 'gjeng';
+      const m = (k === 'onkel' || k === 'lavt' || k === 'bergen' || k === 'nord') ? 'onkel' : k === 'kts' || k === 'pump' ? k : 'gjeng';
       if (!inGame()) return log('Start eller fortsett et spill først.');
       if (m === 'gjeng' && S.wk) return log('Gjengoppgavene trenger et vanlig spill, ikke Ukens Oslo.');
       mode = m; ui.running = k; stopReq = false; draw();
@@ -237,6 +238,7 @@ function pageMain(SRC) {
         else if (k === 'bergen') log('Bergen-kjeden kjører i hovedløkken (bydeler, jobber, showdown).');
         else if (k === 'nord') log('Tromsø-kjeden kjører i hovedløkken (3 steder + Jølle).');
         else if (k === 'kts') await ktsfull();
+        else if (k === 'pump') await pumpSkassa();
         else if (m === 'onkel') await onkel();
         else await gjeng(k);
       } catch (e) { log('feil: ' + String(e && e.message || e).slice(0, 80)) }
@@ -374,6 +376,42 @@ function pageMain(SRC) {
         try { ktsWaitDay() } catch (_) {} await settle(4);
       }
       log('KTS: tidsavgrenset.');
+    }
+    const CFG_SAVE = 400;
+    // ---- 🎰 PUMP STATSKASSA (gjest: kasPost-enter med økt gday, rød/sort 5 mill) ----
+    async function pumpSkassa() {
+      if (typeof kasPost !== 'function' || typeof kasLive !== 'function' || !kasLive()) return log('Ingen kontakt med kasino-serveren.');
+      if (typeof kasOn === 'function' && kasOn()) return log('Dette er EIERKORTET — pump fra et kort som IKKE eier kasinoet.');
+      if (S.wk) return log('Avslutt Ukens Oslo først.');
+      const ID = 'd95a2e719107', GOAL = 36e9;
+      log('PUMP STATSKASSA: gjest = dette kortet (' + (store.get('player','') || '?') + ')');
+      let spins = 0, gday = parseInt(localStorage.getItem('lgPump.gday') || '0', 10) + 1;
+      while (!stopReq) {
+        if ((S.money | 0) < 5e6) return log('Kassen under 5 mill — pumpe stopper. Fyll på gjestekortet.');
+        gday++; localStorage.setItem('lgPump.gday', String(gday));
+        const gid = S.gid || (S.gid = hsRand());
+        let e = null;
+        for (let i = 0; i < 8; i++) { e = await kasPost('enter', { id: ID, gid, gday: (S.day|0) + gday }); if (e && e.ok) break; if (e && e.err !== 'net') break; await sleep(4000) }
+        if (!e || !e.ok) { const err = (e && e.err) || 'net'; return log('Enter-feil: ' + err + (err === 'closed' ? ' — STATSKASSA er stengt: åpne den på eierkortet.' : '')) }
+        let allow = e.allow;
+        while (allow > 0 && !stopReq) {
+          if ((S.money | 0) < 5e6) return log('Kassen under 5 mill — stopper.');
+          const bet = Math.max(1e5, Math.min(5e6, allow, S.money / 10));
+          let r = null;
+          for (let i = 0; i < 6; i++) { r = await kasPost('play', { tok: e.tok, game: 'rou', bets: [{ c: spins % 2 ? 'red' : 'black', a: bet }] }); if (r && r.ok) break; if (r && r.err !== 'net') break; await sleep(3000) }
+          if (!r || !r.ok) { const err = (r && r.err) || 'net'; if (err === 'limit' || err === 'tok') break; return log('Play-feil: ' + err) }
+          spins++; allow = r.allow;
+          if (r.take) S.money -= r.take; if (r.pay) S.money += r.pay;
+          if (spins % 25 === 0) {
+            const l = await kasPost('list'); const me = (l && l.list) ? l.list.find(c => c.id === ID) : null;
+            log('pump: ' + spins + ' spinn · STATSKASSA ' + (me ? 'nr ' + me.pos + ' · ' + ((me.turn || 0) / 1e9).toFixed(1) + ' mrd' : 'ikke på lista') + ' · gjest kasse ' + ((S.money / 1e9).toFixed(2)) + ' mrd');
+            if (me && me.pos === 1) { try { saveGame() } catch (_) {} try { skyPush('save') } catch (_) {} log('👑 STATSKASSA er nr. 1!'); return }
+          }
+          if (spins % CFG_SAVE === 0) { try { saveGame() } catch (_) {} try { skyPush('save') } catch (_) {} }
+          await sleep(230);
+        }
+      }
+      log('Pump stoppet: ' + spins + ' spinn.');
     }
     // ---- 🤝 Gjeng:    // ---- 🤝 Gjeng:    // ---- 🤝 Gjeng: tributt, gatekamp, ukejobb ----
     async function settle(max = 40) {

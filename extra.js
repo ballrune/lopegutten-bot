@@ -463,30 +463,6 @@ async function distTakeStep(s) {
   return null;
 }
 // ---- Våpen-oppgradering: beste våpen til alle (AG-3/Jonny Gønn), selger billige ----
-// ---- Rulett-pumping (policy 07.12.2026): kun med stor bank-sikkerhet ----
-async function rulettPumpStep(s) {
-  if (typeof BOT_SR_GAMBLE !== 'function') return null;
-  if (!CFG.pump) return null;
-  if (s.rank < 5 || s.vif !== true) return null;
-  const bk = await X(() => ({ bal: S.swiss ? Math.round(S.swiss.bal || 0) : 0, m: Math.round(S.money || 0) }));
-  if (bk.bal < 3e8) return null;            // trenger 300 mill sikkerhet i banken
-  if (s.day - (ST.pumpDay ?? -9) < 2) return null;
-  if (s.heat > 60) return null;
-  ST.pumpDay = s.day;
-  await closeAll(); await X(() => { setTimeout(() => bankDialog(), 10) }); await sleep(1500);
-  await X(() => { const o = document.querySelector('#slip [data-out="1"]'); if (o && !o.disabled) o.click() }); await sleep(1200);
-  const cash = await X(() => Math.round(S.money));
-  log(`rulett-pump fra kr ${cash} mot ${cash + 15e7}`);
-  const after = await BOT_SR_GAMBLE(cash + 15e7);
-  await closeAll();
-  const res = await X(() => ({ m: Math.round(S.money) }));
-  log(`rulett-pump resultat: kr ${res.m}`);
-  await closeAll(); await X(() => { setTimeout(() => bankDialog(), 10) }); await sleep(1500);
-  const d2 = await X(async () => { const b = document.querySelector('#slip [data-kin="1"]'); if (b && !b.disabled) { b.click(); return 'in' } return 'no' });
-  await sleep(1200); await primaryClose(); await closeAll();
-  log('rulett-pump: ' + d2 + ' — kasse ' + res.m);
-  return 'pump ' + res.m;
-}
 async function weaponStep(s) {
   if (s.rank < 4) return null;
   const need = await X(() => { const p = (typeof people === 'function') ? people() : 28; const w = S.weapons || {}; return { p, ak: (w.ak|0), tg: (w.tg|0), cheap: ((w.kp|0)+(w.mag|0)+(w.sg1|0)+(w.sg2|0)) } });
@@ -548,7 +524,7 @@ globalThis.mainAction = async () => {
   const s = await X(() => S ? { day: S.day, date: dayDate(S.day).toISOString().slice(0, 10), rank: S.rankIdx, money: S.money, vif: !!(S.vif && S.vif.own), hasBet: !!(S.ulk && S.ulk.bet), imp: !!S.imp, wk: !!S.wk } : null);
   if (s && !s.wk) {
     try {
-      const r = (await rulettPumpStep(s)) || (await weaponStep(s)) || (await distTakeStep(s)) || (await callStep(s)) || (await skapStep(s)) || (await facStep(s)) || (await bossStep(s)) || (await gangStep(s)) || (await spotsStep(s)) || (await vifGambleStep(s)) || (await lawyerStep(s)) || (await phoneStep(s)) || (await heliStep(s)) || (await vifBuy(s)) || (await vifBet(s)) || (await kasTakeStep(s)) || (await bankStep(s));
+      const r = (await weaponStep(s)) || (await distTakeStep(s)) || (await callStep(s)) || (await skapStep(s)) || (await facStep(s)) || (await bossStep(s)) || (await gangStep(s)) || (await spotsStep(s)) || (await vifGambleStep(s)) || (await lawyerStep(s)) || (await phoneStep(s)) || (await heliStep(s)) || (await vifBuy(s)) || (await vifBet(s)) || (await kasTakeStep(s)) || (await bankStep(s));
       if (r) return r;
     } catch (e) { log('ERR ' + String(e).slice(0, 120)); try { await closeAll() } catch (_) {} }
   }

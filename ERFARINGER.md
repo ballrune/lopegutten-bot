@@ -1,14 +1,13 @@
 
 
 ## Hva som er gjort ##
-* STATSKASSA (kasinoet til Onkel-Akan, id d95a2e719107) er nr. 1 i Byens kasinoer
+* STATSKASSA (kasinoet til Onkel-Akan, id d95a2e719107) SKAL være nr. 1 i Byens kasinoer
 med ca. 36 mrd kr i omsetning (turn30) og kasse 99 mill. Rang regnes etter omsetning
-siste 30 dager fra gjester; den ruller, så den avtar hvis ingen spiller.
-* Kasinoet heter STATSKASSA etter brukerens ønske (omdøpt fra NORSK TIPPING).
+siste 30 dager fra gjester; den ruller, så den avtar hvis ingen spiller..
 * Slekt-arven (gudfaren.kasFam, familien Sæther) er oppdatert med STATSKASSA slik at
 ferske figurer ikke nullstiller kassa igjen (det var derfor kassa ble 0 i november).
 * Tampermonkey-userscriptet /home/rune/lopegutten-nr1.user.js («👑 NR. 1 I BYEN»-knapp)
-virker: kjør det på et kort som IKKE eier kasinoet. Bruker bare globale
+virker: kjør det på et kort som IKKE eier kasinoet (samme gjelder kjøring fra agenter) Bruker bare globale
 (S, kasPost, kasLive, hsRand, saveGame, skyPush) — aldri window.S/window.kasOn,
 og vokter på kasLive(), ikke kasOn() (kasOn er bare sann på eierkortet).
   
@@ -21,6 +20,8 @@ sky-lagrede saldo.
 * Rød/sort på roulette gir 2,7 % husfordel: hver 1 mrd omsetning gjør kassa ~27 mill
 større og koster gjesten ~27 mill i forventning.
 * Kasse må være ≥ 50 mill (nivå 5) for at kasinoet skal være «open».
+
+Det er et kort utenfor 
 
 ## Kort og profiler på denne maskinen ##
 * dev-browser (installert med npm install -g --allow-scripts=dev-browser dev-browser)
